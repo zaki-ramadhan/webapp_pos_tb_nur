@@ -7,6 +7,7 @@ use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Validation\ValidationException;
 
 class MobileAuthController extends Controller
@@ -32,6 +33,49 @@ class MobileAuthController extends Controller
             ]);
         }
 
+        return $this->issueTokenResponse($user, $validated['device_name'] ?? null);
+    }
+
+    public function google(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'id_token' => ['required', 'string'],
+            'device_name' => ['nullable', 'string', 'max:100'],
+        ]);
+
+        $verify = Http::timeout(10)->get('https://oauth2.googleapis.com/tokeninfo', [
+            'id_token' => $validated['id_token'],
+        ]);
+
+        if (! $verify->ok()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Token Google tidak valid atau sudah kedaluwarsa.',
+            ], 401);
+        }
+
+        $googleEmail = strtolower(trim((string) $verify->json('email', '')));
+        $emailVerified = $verify->json('email_verified');
+        if ($googleEmail === '' || ($emailVerified !== true && $emailVerified !== 'true')) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Email akun Google belum terverifikasi.',
+            ], 401);
+        }
+
+        $user = User::query()->whereRaw('LOWER(email) = ?', [$googleEmail])->first();
+        if (! $user) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Akun Google ini belum terdaftar di sistem toko. Hubungi Owner.',
+            ], 403);
+        }
+
+        return $this->issueTokenResponse($user, $validated['device_name'] ?? null);
+    }
+
+    private function issueTokenResponse(User $user, ?string $deviceNameInput): JsonResponse
+    {
         if ($user->is_active === false) {
             return response()->json([
                 'success' => false,
@@ -63,7 +107,7 @@ class MobileAuthController extends Controller
 
         $user->update(['last_login_at' => now()]);
 
-        $deviceName = ! empty($validated['device_name']) ? $validated['device_name'] : 'Mobile Device';
+        $deviceName = ! empty($deviceNameInput) ? $deviceNameInput : 'Mobile Device';
         $token = $user->createToken($deviceName)->plainTextToken;
 
         $user->loadMissing(['roles', 'accessGroups', 'branches']);
