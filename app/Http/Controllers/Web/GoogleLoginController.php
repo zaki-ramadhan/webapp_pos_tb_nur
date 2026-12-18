@@ -47,7 +47,10 @@ class GoogleLoginController extends Controller
 
         return $driver
             ->stateless()
-            ->with(['state' => $stateToken])
+            ->with([
+                'state' => $stateToken,
+                'prompt' => 'select_account',
+            ])
             ->redirect();
     }
 
@@ -174,7 +177,9 @@ class GoogleLoginController extends Controller
 
             return redirect()
                 ->route('home')
-                ->with('warning', "Akun Anda ({$user->email}) belum memiliki Hak Akses. Silakan hubungi Pemilik Toko (Owner) untuk mengaktifkan akses akun Anda.");
+                ->withErrors([
+                    'auth' => "Akun Anda ({$user->email}) belum memiliki Hak Akses. Silakan hubungi Pemilik Toko (Owner) untuk mengaktifkan akses akun Anda.",
+                ]);
         }
         $restrictionMessage = app(\App\Support\Backend\BackendResourceAccessService::class)->getUserTimeRestrictionMessage($user);
         if ($restrictionMessage) {
@@ -197,7 +202,7 @@ class GoogleLoginController extends Controller
         }
 
         return redirect()
-            ->intended(route('dashboard'))
+            ->route('dashboard')
             ->with('status', 'Berhasil masuk dengan Google.');
     }
 

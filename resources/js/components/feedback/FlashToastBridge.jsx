@@ -10,7 +10,7 @@ export default function FlashToastBridge() {
         const unbind = router.on('success', (event) => {
             const flash = event.detail.page.props?.flash ?? {};
             const status = flash.status ?? '';
-            const error = flash.error ?? '';
+            const error = flash.error ?? flash.warning ?? '';
             const signature = `${status}|${error}|${event.detail.page.url}`;
 
             if (!status && !error) {
