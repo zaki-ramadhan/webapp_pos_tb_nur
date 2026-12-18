@@ -3,70 +3,64 @@
 use App\Http\Controllers\Api\BackendResourceController;
 use Illuminate\Support\Facades\Route;
 
-Route::prefix('backend')->middleware(['web', 'auth', 'throttle:api', \App\Http\Middleware\EnsureUserHasStoreAccess::class])->group(function (): void {
+$banksHandler = static function (): \Illuminate\Http\JsonResponse {
+    $cacheKey = 'indonesian_banks_list';
+    $cached = \Illuminate\Support\Facades\Cache::get($cacheKey);
+    if (is_array($cached) && !empty($cached)) {
+        return response()->json($cached);
+    }
+
+    $defaultBanks = [
+        ['name' => 'Bank Central Asia (BCA)', 'code' => '014'],
+        ['name' => 'Bank Mandiri', 'code' => '008'],
+        ['name' => 'Bank Rakyat Indonesia (BRI)', 'code' => '002'],
+        ['name' => 'Bank Negara Indonesia (BNI)', 'code' => '009'],
+        ['name' => 'Bank Syariah Indonesia (BSI)', 'code' => '451'],
+        ['name' => 'Bank Tabungan Negara (BTN)', 'code' => '200'],
+        ['name' => 'Bank CIMB Niaga', 'code' => '022'],
+        ['name' => 'Bank Danamon', 'code' => '011'],
+        ['name' => 'Bank Permata', 'code' => '013'],
+        ['name' => 'Bank Maybank Indonesia', 'code' => '016'],
+        ['name' => 'Bank Mega', 'code' => '426'],
+        ['name' => 'Bank OCBC NISP', 'code' => '028'],
+        ['name' => 'Bank Panin', 'code' => '019'],
+        ['name' => 'Bank BTPN', 'code' => '213'],
+        ['name' => 'Bank Jago', 'code' => '542'],
+        ['name' => 'Bank Neo Commerce', 'code' => '490'],
+        ['name' => 'Bank Seabank Indonesia', 'code' => '535'],
+    ];
+
+    try {
+        $response = \Illuminate\Support\Facades\Http::timeout(1.5)
+            ->get('https://raw.githubusercontent.com/riod94/list-bank-indonesia/master/bank.json');
+
+        if ($response->successful() && is_array($response->json())) {
+            $remoteBanks = array_map(static fn (array $item): array => [
+                'name' => $item['name'] ?? '',
+                'code' => $item['code'] ?? '',
+            ], $response->json());
+
+            if (!empty($remoteBanks)) {
+                \Illuminate\Support\Facades\Cache::put($cacheKey, $remoteBanks, now()->addDays(7));
+                return response()->json($remoteBanks);
+            }
+        }
+    } catch (\Throwable $e) {
+        // Ignore external network errors so UI never blocks.
+    }
+
+    \Illuminate\Support\Facades\Cache::put($cacheKey, $defaultBanks, now()->addDays(1));
+    return response()->json($defaultBanks);
+};
+
+Route::prefix('backend')->middleware(['web', 'auth', 'throttle:api', \App\Http\Middleware\EnsureUserHasStoreAccess::class])->group(function () use ($banksHandler): void {
     Route::post('/attachments/upload', [\App\Http\Controllers\Api\AttachmentUploadController::class, 'upload'])->middleware('throttle:30,1');
     Route::post('/currencies/sync', [BackendResourceController::class, 'syncCurrencies']);
     Route::get('/system/data-maintenance/status', [\App\Http\Controllers\Api\DataMaintenanceController::class, 'status']);
     Route::post('/system/data-maintenance/purge', [\App\Http\Controllers\Api\DataMaintenanceController::class, 'purgeDemoData']);
     Route::post('/system/data-maintenance/reset-transactions', [\App\Http\Controllers\Api\DataMaintenanceController::class, 'resetTransactionsOnly']);
     Route::post('/system/data-maintenance/reseed', [\App\Http\Controllers\Api\DataMaintenanceController::class, 'reseedDemoData']);
-    Route::get('/banks', function (): \Illuminate\Http\JsonResponse {
-        $cacheKey = 'indonesian_banks_list';
-
-      // 1. Kembalikan cache jika sudah ada (0 ms)
-
-        $cached = \Illuminate\Support\Facades\Cache::get($cacheKey);
-        if (is_array($cached) && !empty($cached)) {
-            return response()->json($cached);
-        }
-
-        $defaultBanks = [
-            ['name' => 'Bank Central Asia (BCA)', 'code' => '014'],
-            ['name' => 'Bank Mandiri', 'code' => '008'],
-            ['name' => 'Bank Rakyat Indonesia (BRI)', 'code' => '002'],
-            ['name' => 'Bank Negara Indonesia (BNI)', 'code' => '009'],
-            ['name' => 'Bank Syariah Indonesia (BSI)', 'code' => '451'],
-            ['name' => 'Bank Tabungan Negara (BTN)', 'code' => '200'],
-            ['name' => 'Bank CIMB Niaga', 'code' => '022'],
-            ['name' => 'Bank Danamon', 'code' => '011'],
-            ['name' => 'Bank Permata', 'code' => '013'],
-            ['name' => 'Bank Maybank Indonesia', 'code' => '016'],
-            ['name' => 'Bank Mega', 'code' => '426'],
-            ['name' => 'Bank OCBC NISP', 'code' => '028'],
-            ['name' => 'Bank Panin', 'code' => '019'],
-            ['name' => 'Bank BTPN', 'code' => '213'],
-            ['name' => 'Bank Jago', 'code' => '542'],
-            ['name' => 'Bank Neo Commerce', 'code' => '490'],
-            ['name' => 'Bank Seabank Indonesia', 'code' => '535'],
-        ];
-
-      // 2. Coba fetch eksternal secara efisien (timeout ultra-pendek 1.5 detik & non-blocking)
-
-        try {
-            $response = \Illuminate\Support\Facades\Http::timeout(1.5)
-                ->get('https://raw.githubusercontent.com/riod94/list-bank-indonesia/master/bank.json');
-
-            if ($response->successful() && is_array($response->json())) {
-                $remoteBanks = array_map(static function (array $item): array {
-                    return [
-                        'name' => $item['name'] ?? '',
-                        'code' => $item['code'] ?? '',
-                    ];
-                }, $response->json());
-
-                if (!empty($remoteBanks)) {
-                    \Illuminate\Support\Facades\Cache::put($cacheKey, $remoteBanks, now()->addDays(7));
-                    return response()->json($remoteBanks);
-                }
-            }
-        } catch (\Throwable $e) {
-          // Abaikan kesalahan koneksi luar agar tidak pernah memblokir UI pengguna
-
-        }
-
-        \Illuminate\Support\Facades\Cache::put($cacheKey, $defaultBanks, now()->addDays(1));
-        return response()->json($defaultBanks);
-    });
+    Route::get('/banks', $banksHandler);
     Route::get('/live-updates', [BackendResourceController::class, 'liveUpdates']);
     Route::get('/resources', [BackendResourceController::class, 'resources']);
     Route::get('/employees/last-payroll-lines', function (\Illuminate\Http\Request $request) {
@@ -197,14 +191,16 @@ Route::prefix('backend')->middleware(['web', 'auth', 'throttle:api', \App\Http\M
 | Mobile API V1 Routes (Stateless Bearer Token Authentication)
 |--------------------------------------------------------------------------
 */
-Route::prefix('v1')->group(function (): void {
+Route::prefix('v1')->group(function () use ($banksHandler): void {
     Route::post('/auth/login', [\App\Http\Controllers\Api\V1\MobileAuthController::class, 'login'])->middleware('throttle:5,1');
     Route::post('/auth/google', [\App\Http\Controllers\Api\V1\MobileAuthController::class, 'google'])->middleware('throttle:10,1');
 
-    Route::middleware(['auth:sanctum', 'throttle:api', \App\Http\Middleware\EnsureUserHasStoreAccess::class])->group(function (): void {
+    Route::middleware(['auth:sanctum', 'throttle:api', \App\Http\Middleware\EnsureUserHasStoreAccess::class])->group(function () use ($banksHandler): void {
         Route::get('/auth/me', [\App\Http\Controllers\Api\V1\MobileAuthController::class, 'me']);
         Route::post('/auth/logout', [\App\Http\Controllers\Api\V1\MobileAuthController::class, 'logout']);
 
+        Route::post('/attachments/upload', [\App\Http\Controllers\Api\AttachmentUploadController::class, 'upload'])->middleware('throttle:30,1');
+        Route::get('/banks', $banksHandler);
         Route::get('/resources', [BackendResourceController::class, 'resources']);
         Route::get('/live-updates', [BackendResourceController::class, 'liveUpdates']);
         Route::get('/{resource}', [BackendResourceController::class, 'index']);
