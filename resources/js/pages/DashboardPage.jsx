@@ -34,7 +34,7 @@ export default function DashboardPage({ dashboard, widgets }) {
     }, []);
 
     return (
-        <WorkspaceLayout title={dashboard.sample.label}>
+        <WorkspaceLayout title="Sistem Manajemen & Kasir Toko Bangunan">
             <div className="flex h-screen flex-col overflow-hidden">
                 <div ref={topBarRef} className="fixed inset-x-0 top-0 z-50">
                     <DashboardTopBar

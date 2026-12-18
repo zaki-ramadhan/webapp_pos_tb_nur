@@ -48,7 +48,10 @@ router.on('start', () => showNavOverlay());
 router.on('finish', () => hideNavOverlay());
 
 createInertiaApp({
-    title: (title) => (title ? `${title} - TB Nur` : 'TB Nur POS'),
+    title: (title) =>
+        title && !title.toLowerCase().includes('tb nur')
+            ? `TB Nur POS — ${title}`
+            : 'TB Nur POS — Toko Bahan Bangunan & Material',
     resolve: (name) =>
         resolvePageComponent(`../pages/${name}.jsx`, import.meta.glob('../pages/**/*.jsx')),
     progress: {
