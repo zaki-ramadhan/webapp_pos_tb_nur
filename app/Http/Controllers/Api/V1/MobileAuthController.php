@@ -118,15 +118,7 @@ class MobileAuthController extends Controller
             'data' => [
                 'token' => $token,
                 'token_type' => 'Bearer',
-                'user' => [
-                    'id' => $user->id,
-                    'name' => $user->name,
-                    'email' => $user->email,
-                    'phone' => $user->phone,
-                    'roles' => $user->roles->pluck('code')->all(),
-                    'access_groups' => $user->accessGroups->pluck('name')->all(),
-                    'branches' => $user->branches->map(fn ($b) => ['id' => $b->id, 'name' => $b->name])->all(),
-                ],
+                'user' => $this->formatUser($user),
             ],
         ]);
     }
@@ -134,20 +126,26 @@ class MobileAuthController extends Controller
     public function me(Request $request): JsonResponse
     {
         $user = $request->user();
-        $user->loadMissing(['roles', 'accessGroups', 'branches']);
+        $user->loadMissing(['roles', 'accessGroups.permissions', 'branches']);
 
         return response()->json([
             'success' => true,
-            'data' => [
-                'id' => $user->id,
-                'name' => $user->name,
-                'email' => $user->email,
-                'phone' => $user->phone,
-                'roles' => $user->roles->pluck('code')->all(),
-                'access_groups' => $user->accessGroups->pluck('name')->all(),
-                'branches' => $user->branches->map(fn ($b) => ['id' => $b->id, 'name' => $b->name])->all(),
-            ],
+            'data' => $this->formatUser($user),
         ]);
+    }
+
+    private function formatUser(User $user): array
+    {
+        return [
+            'id' => $user->id,
+            'name' => $user->name,
+            'email' => $user->email,
+            'phone' => $user->phone,
+            'roles' => $user->roles->pluck('code')->all(),
+            'access_groups' => $user->accessGroups->pluck('name')->all(),
+            'abilities' => app(\App\Support\Backend\BackendResourceAccessService::class)->abilitiesMapFor($user),
+            'branches' => $user->branches->map(fn ($b) => ['id' => $b->id, 'name' => $b->name])->all(),
+        ];
     }
 
     public function logout(Request $request): JsonResponse
