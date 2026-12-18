@@ -52,73 +52,33 @@ class BackendResourceIndexQuery
             $this->applySearch($query, $search, $blueprint->searchColumns);
         }
 
-        if ($blueprint->key === 'users') {
-            $developerEmails = User::getDeveloperEmails();
-            $isSuperAdminActor = $user && ($user->isSystemAdmin() || in_array(strtolower((string) $user->email), $developerEmails, true));
+        $isSuperAdminActor = $user && $user->isSystemAdmin();
 
-            if (! $isSuperAdminActor) {
-                $query->whereNotIn('users.email', $developerEmails)
-                      ->whereDoesntHave('roles', function ($roleQuery) {
-                          $roleQuery->whereIn('code', [
-                              'super_admin',
-                              'system_admin',
-                              'administrator_sistem',
-                              'admin_sistem',
-                          ])->orWhere('name', 'like', '%Administrator Sistem%')
-                            ->orWhere('name', 'like', '%System Admin%');
-                      });
-
-                if (Schema::hasColumn('users', 'is_super_admin')) {
-                    $query->where(function ($q) {
-                        $q->whereNull('users.is_super_admin')
-                          ->orWhere('users.is_super_admin', false);
-                    });
-                }
-            }
+        if ($blueprint->key === 'users' && ! $isSuperAdminActor) {
+            User::excludeSystemAdmins($query);
         }
 
-        if ($blueprint->key === 'roles') {
-            $developerEmails = User::getDeveloperEmails();
-            $isSuperAdminActor = $user && ($user->isSystemAdmin() || in_array(strtolower((string) $user->email), $developerEmails, true));
-
-            if (! $isSuperAdminActor) {
-                $query->whereNotIn('code', [
-                    'super_admin',
-                    'system_admin',
-                    'administrator_sistem',
-                    'admin_sistem',
-                ])->where(function ($rq) {
-                    $rq->where('name', 'not like', '%Administrator Sistem%')
-                       ->where('name', 'not like', '%System Admin%');
-                });
-            }
+        if ($blueprint->key === 'roles' && ! $isSuperAdminActor) {
+            $query->whereNotIn('code', [
+                'super_admin',
+                'system_admin',
+                'administrator_sistem',
+                'admin_sistem',
+            ])->where(function ($rq) {
+                $rq->where('name', 'not like', '%Administrator Sistem%')
+                   ->where('name', 'not like', '%System Admin%');
+            });
         }
 
-        if ($blueprint->key === 'access-groups') {
-            $developerEmails = User::getDeveloperEmails();
-            $isSuperAdminActor = $user && ($user->isSystemAdmin() || in_array(strtolower((string) $user->email), $developerEmails, true));
+        if ($blueprint->key === 'access-groups' && ! $isSuperAdminActor) {
+            $query->with(['users' => fn ($uQuery) => User::excludeSystemAdmins($uQuery)]);
+        }
 
-            if (! $isSuperAdminActor) {
-                $query->with(['users' => function ($uQuery) use ($developerEmails) {
-                    $uQuery->whereNotIn('users.email', $developerEmails)
-                           ->whereDoesntHave('roles', function ($roleQuery) {
-                               $roleQuery->whereIn('code', [
-                                   'super_admin',
-                                   'system_admin',
-                                   'administrator_sistem',
-                                   'admin_sistem',
-                               ])->orWhere('name', 'like', '%Administrator Sistem%')
-                                 ->orWhere('name', 'like', '%System Admin%');
-                           });
-
-                    if (Schema::hasColumn('users', 'is_super_admin')) {
-                        $uQuery->where(function ($q) {
-                            $q->whereNull('users.is_super_admin')
-                              ->orWhere('users.is_super_admin', false);
-                        });
-                    }
-                }]);
-            }
+        if (in_array($blueprint->key, ['activity-logs', 'journal-activity-logs'], true) && ! $isSuperAdminActor) {
+            $query->where(function ($q) {
+                $q->whereNull('actor_user_id')
+                  ->orWhereHas('actorUser', fn ($uq) => User::excludeSystemAdmins($uq));
+            });
         }
 
         if ($blueprint->key === 'product-categories') {

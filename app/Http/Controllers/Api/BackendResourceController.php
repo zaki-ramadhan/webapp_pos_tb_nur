@@ -103,6 +103,8 @@ class BackendResourceController extends Controller
             throw new AuthorizationException('Anda tidak memiliki hak akses untuk melihat data ini.');
         }
 
+        $this->guardSystemAdminVisibility($request, $resource, $entity);
+
         if (in_array($resource, ['payroll-entries', 'expense-entries'], true) && $entity instanceof \App\Domain\Support\Models\OperationDocument) {
             $paid = (float) \Illuminate\Support\Facades\DB::table('operation_documents')
                 ->where('document_type', 'cash_payment')
@@ -216,6 +218,8 @@ class BackendResourceController extends Controller
             throw new AuthorizationException('Anda tidak memiliki hak akses untuk melihat data ini.');
         }
 
+        $this->guardSystemAdminVisibility($request, $resource, $entity);
+
         $payload = $this->payloadSanitizer->sanitize($request->validated());
         $this->validator->validateBranchAssignment($request->user(), $payload);
         $this->validator->validatePrivilegeEscalation($request->user(), $resource, $payload);
@@ -245,6 +249,8 @@ class BackendResourceController extends Controller
         if (! $this->access->canAccessRecord($request->user(), $entity)) {
             throw new AuthorizationException('Anda tidak memiliki hak akses untuk melihat data ini.');
         }
+
+        $this->guardSystemAdminVisibility($request, $resource, $entity);
 
         if ($resource === 'users' && $entity instanceof \App\Models\User) {
             $this->validator->validateUserDeletion($request->user(), $entity);
@@ -495,6 +501,34 @@ class BackendResourceController extends Controller
             'success' => true,
             'message' => "Berhasil memperbarui status rekonsiliasi untuk {$affected} dokumen.",
         ]);
+    }
+
+    protected function guardSystemAdminVisibility(Request $request, string $resource, Model $entity): void
+    {
+        $actor = $request->user();
+        if ($actor && $actor->isSystemAdmin()) {
+            return;
+        }
+
+        if ($resource === 'users' && $entity instanceof \App\Models\User && $entity->isSystemAdmin()) {
+            throw new AuthorizationException('Anda tidak memiliki hak akses untuk melihat data ini.');
+        }
+
+        if ($resource === 'access-groups' && $entity->relationLoaded('users')) {
+            $entity->setRelation(
+                'users',
+                $entity->users
+                    ->reject(fn ($u) => $u instanceof \App\Models\User && $u->isSystemAdmin())
+                    ->values(),
+            );
+        }
+
+        if (in_array($resource, ['activity-logs', 'journal-activity-logs'], true)
+            && $entity->getAttribute('actor_user_id')
+            && $entity->actorUser instanceof \App\Models\User
+            && $entity->actorUser->isSystemAdmin()) {
+            throw new AuthorizationException('Anda tidak memiliki hak akses untuk melihat data ini.');
+        }
     }
 
     protected function appendComputedResourceAttributes(string $resource, ?\Illuminate\Database\Eloquent\Model $model): void

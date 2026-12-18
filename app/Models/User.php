@@ -9,10 +9,12 @@ use App\Domain\Identity\Models\Role;
 use App\Domain\Identity\Models\TransactionApprovalRuleStep;
 use App\Domain\Organization\Models\Branch;
 use Database\Factories\UserFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Sanctum\HasApiTokens;
@@ -124,6 +126,36 @@ class User extends Authenticatable
         return app()->environment(['local', 'testing'])
             ? ['nurhayati.karya@gmail.com']
             : [];
+    }
+
+    /**
+     * Excludes developer / system admin accounts from non-super-admin queries.
+     */
+    public function scopeExcludeSystemAdmins(Builder $query): Builder
+    {
+        $developerEmails = self::getDeveloperEmails();
+        if (! empty($developerEmails)) {
+            $query->whereNotIn('users.email', $developerEmails);
+        }
+
+        $query->whereDoesntHave('roles', function ($roleQuery) {
+            $roleQuery->whereIn('code', [
+                'super_admin',
+                'system_admin',
+                'administrator_sistem',
+                'admin_sistem',
+            ])->orWhere('name', 'like', '%Administrator Sistem%')
+              ->orWhere('name', 'like', '%System Admin%');
+        });
+
+        if (Schema::hasColumn('users', 'is_super_admin')) {
+            $query->where(function ($q) {
+                $q->whereNull('users.is_super_admin')
+                  ->orWhere('users.is_super_admin', false);
+            });
+        }
+
+        return $query;
     }
 
     /**
