@@ -15,10 +15,12 @@ import {
     buildGroupAccessComparableState,
     buildGroupAccessPayload,
     buildGeneralState,
+    buildInitialPermissionCategories,
     normalizeSelectedUsers,
     resolveDeleteConfirmationMessage,
 } from './groupAccessUtils';
 import { GroupAccessGeneralSection } from '@/features/workspace/modules/group-access/groupAccessViewShared';
+import GroupAccessRightsView from './GroupAccessRightsView';
 import ModuleFormTemplate from '@/components/ui/ModuleFormTemplate';
 import DockActionButton from '@/features/workspace/shared/DockActionButton';
 import { TrashIcon } from '@/features/workspace/shared/Icons';
@@ -26,28 +28,37 @@ import { TrashIcon } from '@/features/workspace/shared/Icons';
 export default function GroupAccessFormView({ pageId, activeLevel2Tab, form, onOpenDetail, onCloseDetail, onRefresh }) {
     const [activeTabId, setActiveTabId] = useState('general');
     const [generalValues, setGeneralValues] = useState(() => buildGeneralState(form.general));
+    const [categories, setCategories] = useState(() =>
+        buildInitialPermissionCategories(form.permissions, form.permissionPreset),
+    );
     const [isDuplicated, setIsDuplicated] = useState(false);
 
     const recordId = activeLevel2Tab?.tabType === 'detail' && !isDuplicated ? activeLevel2Tab.recordId : null;
     const isDetail = Boolean(recordId);
     const initialGeneralSnapshot = useMemo(() => buildGeneralState(form.general), [form.general]);
+    const initialCategoriesSnapshot = useMemo(
+        () => buildInitialPermissionCategories(form.permissions, form.permissionPreset),
+        [form.permissions, form.permissionPreset],
+    );
 
     const formGeneralSerialized = JSON.stringify(form.general);
+    const formPermissionsSerialized = JSON.stringify(form.permissions);
 
     useEffect(() => {
         setIsDuplicated(false);
         setActiveTabId('general');
         setGeneralValues(buildGeneralState(form.general));
+        setCategories(buildInitialPermissionCategories(form.permissions, form.permissionPreset));
         setStatus({ tone: '', message: '' });
         setIsDeleteConfirmationOpen(false);
-    }, [recordId, formGeneralSerialized]);
+    }, [recordId, formGeneralSerialized, formPermissionsSerialized]);
 
     const isDirty = useMemo(
         () =>
             isDuplicated ||
-            JSON.stringify(buildGroupAccessComparableState(generalValues)) !==
-            JSON.stringify(buildGroupAccessComparableState(initialGeneralSnapshot)),
-        [generalValues, initialGeneralSnapshot, isDuplicated],
+            JSON.stringify(buildGroupAccessComparableState(generalValues, categories)) !==
+            JSON.stringify(buildGroupAccessComparableState(initialGeneralSnapshot, initialCategoriesSnapshot)),
+        [generalValues, categories, initialGeneralSnapshot, initialCategoriesSnapshot, isDuplicated],
     );
     const validationMessage = useMemo(() => {
         if (!String(generalValues.groupName ?? '').trim()) {
@@ -87,7 +98,7 @@ export default function GroupAccessFormView({ pageId, activeLevel2Tab, form, onO
             setStatus,
             getErrorMessage: (error) => getBackendErrorMessage(error, 'Akses grup gagal disimpan.'),
             execute: async () => {
-                const payload = buildGroupAccessPayload(generalValues);
+                const payload = buildGroupAccessPayload(generalValues, categories);
                 const response = isDetail
                     ? await updateBackendResource('access-groups', recordId, payload)
                     : await createBackendResource('access-groups', payload);
@@ -170,7 +181,14 @@ export default function GroupAccessFormView({ pageId, activeLevel2Tab, form, onO
             }
         >
             <div className="flex-1 min-h-0">
-                <GroupAccessGeneralSection
+                {activeTabId === 'rights' ? (
+                    <GroupAccessRightsView
+                        permissions={form.permissions ?? {}}
+                        categories={categories}
+                        onUpdateCategories={setCategories}
+                    />
+                ) : (
+                    <GroupAccessGeneralSection
                     general={form.general}
                     values={generalValues}
                     currentGroupId={recordId}
@@ -229,7 +247,8 @@ export default function GroupAccessFormView({ pageId, activeLevel2Tab, form, onO
                         }))
                     }
                     textInput={TextInput}
-                />
+                    />
+                )}
             </div>
 
             <ConfirmationModal

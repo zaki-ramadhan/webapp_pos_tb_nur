@@ -2,6 +2,8 @@
 
 namespace App\Support\Presentation\Blueprints\Pages;
 
+use App\Support\Presentation\PosBlueprint;
+
 class GroupAccessPage
 {
     public static function get(): array
@@ -114,8 +116,13 @@ class GroupAccessPage
                                 'id' => 'general',
                                 'label' => 'Umum',
                             ],
+                            [
+                                'id' => 'rights',
+                                'label' => 'Hak Akses',
+                            ],
                         ],
                         'defaultTabId' => 'general',
+                        'permissions' => self::buildPermissionsSchema(),
                         'actions' => [
                             [
                                 'id' => 'save',
@@ -177,5 +184,54 @@ class GroupAccessPage
                         ],
                     ],
                 ];
+    }
+
+    /**
+     * Builds permission matrix categories directly from active navigation modules (SSOT).
+     */
+    private static function buildPermissionsSchema(): array
+    {
+        $categories = [];
+        foreach (PosBlueprint::navigationModules() as $module) {
+            $rows = [];
+            foreach ($module['items'] ?? [] as $item) {
+                $rows[] = [
+                    'id' => $item['id'],
+                    'label' => $item['label'],
+                    'permissions' => [
+                        'active' => false,
+                        'create' => false,
+                        'update' => false,
+                        'delete' => false,
+                        'view' => false,
+                    ],
+                ];
+            }
+            if (! empty($rows)) {
+                $categories[] = [
+                    'id' => $module['id'],
+                    'label' => $module['label'],
+                    'sections' => [
+                        [
+                            'id' => $module['id'] . '-items',
+                            'label' => $module['label'],
+                            'rows' => $rows,
+                        ],
+                    ],
+                ];
+            }
+        }
+
+        return [
+            'searchPlaceholder' => 'Cari modul atau halaman...',
+            'columns' => [
+                ['id' => 'active', 'label' => 'Akses'],
+                ['id' => 'view', 'label' => 'Lihat'],
+                ['id' => 'create', 'label' => 'Buat'],
+                ['id' => 'update', 'label' => 'Ubah'],
+                ['id' => 'delete', 'label' => 'Hapus'],
+            ],
+            'categories' => $categories,
+        ];
     }
 }

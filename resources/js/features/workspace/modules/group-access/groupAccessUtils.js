@@ -292,7 +292,7 @@ export function buildGroupAccessPermissionsPayload(categories = []) {
     );
 }
 
-export function buildGroupAccessPayload(generalValues) {
+export function buildGroupAccessPayload(generalValues, categories = []) {
     return {
         name: String(generalValues.groupName ?? '').trim(),
         description: null,
@@ -304,11 +304,11 @@ export function buildGroupAccessPayload(generalValues) {
         user_ids: normalizeSelectedUsers(generalValues.selectedUsers)
             .map((user) => user.id)
             .filter((id) => id !== null && id !== undefined && id !== '' && Number.isInteger(Number(id))),
-        permissions: [],
+        permissions: buildGroupAccessPermissionsPayload(categories),
     };
 }
 
-export function buildGroupAccessComparableState(generalValues) {
+export function buildGroupAccessComparableState(generalValues, categories = []) {
     return {
         groupName: String(generalValues.groupName ?? '').trim(),
         accessLimitationId: String(generalValues.accessLimitationId ?? '').trim(),
@@ -319,5 +319,6 @@ export function buildGroupAccessComparableState(generalValues) {
             id: user.id ?? null,
             label: user.label,
         })),
+        permissions: buildGroupAccessPermissionsPayload(categories),
     };
 }
