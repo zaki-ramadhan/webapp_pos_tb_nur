@@ -211,6 +211,7 @@ class GroupAccessPage
                 $categories[] = [
                     'id' => $module['id'],
                     'label' => $module['label'],
+                    'icon' => $module['icon'] ?? null,
                     'sections' => [
                         [
                             'id' => $module['id'] . '-items',
@@ -223,13 +224,20 @@ class GroupAccessPage
         }
 
         return [
-            'searchPlaceholder' => 'Cari modul atau halaman...',
+            'searchPlaceholder' => 'Cari/Pilih...',
+            'copyAccessLabel' => 'Salin Hak',
+            'copyAccessOptions' => [
+                ['id' => 'administrator', 'label' => 'Akses Penuh (Administrator)'],
+                ['id' => 'supervisor', 'label' => 'Supervisor (Tanpa Hapus)'],
+                ['id' => 'operator', 'label' => 'Kasir / Operator'],
+                ['id' => 'viewer', 'label' => 'Hanya Lihat'],
+            ],
             'columns' => [
-                ['id' => 'active', 'label' => 'Akses'],
-                ['id' => 'view', 'label' => 'Lihat'],
+                ['id' => 'active', 'label' => 'Aktif'],
                 ['id' => 'create', 'label' => 'Buat'],
                 ['id' => 'update', 'label' => 'Ubah'],
                 ['id' => 'delete', 'label' => 'Hapus'],
+                ['id' => 'view', 'label' => 'Lihat'],
             ],
             'categories' => $categories,
         ];

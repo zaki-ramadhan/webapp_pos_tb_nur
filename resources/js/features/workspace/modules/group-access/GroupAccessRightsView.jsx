@@ -1,17 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 
-import TextInput from '@/components/ui/TextInput';
-import {
-    applyPermissionPreset,
-    buildPresetProfile,
-    filterSections,
-} from './groupAccessUtils';
 import {
     GroupAccessCategoryList,
     PermissionCell,
 } from '@/features/workspace/modules/group-access/groupAccessViewShared';
 import Tooltip from '@/components/ui/Tooltip';
-import { InfoIcon, SearchIcon } from '@/features/workspace/shared/Icons';
+import { InfoIcon } from '@/features/workspace/shared/Icons';
 
 function getAccessRightTooltip(rowId, label) {
     const map = {
@@ -91,8 +85,8 @@ function PermissionMatrix({
                                 </th>
                             ))}
                         </tr>
-                        <tr className="bg-tab-primary-inactive-bg">
-                            <th className="px-5 py-1.5" />
+                        <tr className="border-b border-table-row-border !bg-[#E5E7EB]">
+                            <th className="!bg-[#E5E7EB] px-5 py-1.5" />
                             {columns.map((column) => {
                                 const enabledRows = rowItems.filter((row) => row.permissions?.[column.id] !== undefined);
                                 const checked = enabledRows.length
@@ -100,7 +94,7 @@ function PermissionMatrix({
                                     : false;
 
                                 return (
-                                    <th key={column.id} className="px-4 py-2">
+                                    <th key={column.id} className="!bg-[#E5E7EB] px-4 py-2">
                                         <PermissionCell
                                             checked={checked}
                                             onChange={() => onToggleColumn(column.id, !checked)}
@@ -144,7 +138,6 @@ export default function GroupAccessRightsView({
     onUpdateCategories,
 }) {
     const [activeCategoryId, setActiveCategoryId] = useState(categories[0]?.id ?? '');
-    const [keyword, setKeyword] = useState('');
 
     useEffect(() => {
         if (categories.some((category) => category.id === activeCategoryId)) {
@@ -155,10 +148,7 @@ export default function GroupAccessRightsView({
     }, [activeCategoryId, categories]);
 
     const activeCategory = categories.find((category) => category.id === activeCategoryId) ?? categories[0];
-    const filteredSections = useMemo(
-        () => filterSections(activeCategory?.sections ?? [], keyword),
-        [activeCategory?.sections, keyword],
-    );
+    const activeSections = activeCategory?.sections ?? [];
 
     function handleTogglePermission(sectionId, rowId, permissionId) {
         onUpdateCategories((currentCategories) =>
@@ -191,7 +181,7 @@ export default function GroupAccessRightsView({
     }
 
     function handleToggleColumn(permissionId, nextValue) {
-        const visibleRowIds = new Set(filteredSections.flatMap((section) => section.rows.map((row) => row.id)));
+        const visibleRowIds = new Set(activeSections.flatMap((section) => section.rows.map((row) => row.id)));
 
         onUpdateCategories((currentCategories) =>
             currentCategories.map((category) =>
@@ -218,15 +208,9 @@ export default function GroupAccessRightsView({
         );
     }
 
-    function handleCopyPermissions(presetId) {
-        onUpdateCategories((currentCategories) =>
-            applyPermissionPreset(currentCategories, buildPresetProfile(presetId)),
-        );
-    }
-
     return (
         <div className="space-y-4">
-            <div className="grid gap-5 lg:grid-cols-[170px_minmax(0,1fr)] lg:items-start">
+            <div className="grid gap-5 lg:grid-cols-[220px_minmax(0,1fr)] lg:items-start">
                 <GroupAccessCategoryList
                     categories={categories}
                     activeCategoryId={activeCategory?.id ?? ''}
@@ -235,24 +219,9 @@ export default function GroupAccessRightsView({
                 />
 
                 <div className="flex h-[calc(100vh-260px)] min-h-[460px] min-w-0 flex-col overflow-hidden rounded-[8px] border border-ui-border-medium bg-white shadow-panel-subtle">
-                    <div className="flex flex-wrap items-center justify-between gap-4 border-b border-ui-border-light px-4 py-4">
-                        <div className="w-full max-w-[386px]">
-                            <TextInput
-                                value={keyword}
-                                onChange={(event) => setKeyword(event.target.value)}
-                                placeholder={permissions.searchPlaceholder}
-                                trailing={<SearchIcon className="h-6 w-6 text-brand-dark" />}
-                                className="h-[44px] rounded-[6px] border-ui-border"
-                                inputClassName="text-xs sm:text-sm text-brand-dark"
-                            />
-                        </div>
-
-
-                    </div>
-
                     <PermissionMatrix
                         columns={permissions.columns}
-                        sections={filteredSections}
+                        sections={activeSections}
                         onTogglePermission={handleTogglePermission}
                         onToggleColumn={handleToggleColumn}
                         className="min-h-0 flex-1"
