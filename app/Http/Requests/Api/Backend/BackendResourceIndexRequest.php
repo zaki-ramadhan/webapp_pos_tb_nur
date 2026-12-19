@@ -2,8 +2,24 @@
 
 namespace App\Http\Requests\Api\Backend;
 
+use App\Support\Backend\BackendResourceAccessService;
+
 class BackendResourceIndexRequest extends BackendResourceRequest
 {
+    public function authorize(): bool
+    {
+        if (parent::authorize()) {
+            return true;
+        }
+
+        $user = $this->user();
+        if ($user === null) {
+            return false;
+        }
+
+        return app(BackendResourceAccessService::class)
+            ->canAccessLookup($user, $this->blueprint());
+    }
     public function rules(): array
     {
         return array_merge([

@@ -1,4 +1,6 @@
 import { usePage } from '@inertiajs/react';
+import { isOwnerUser } from '@/features/workspace/backend/adapters/generalAdapters';
+import { PAGE_ID_TO_RESOURCE_MAP } from '@/features/workspace/shared/toolbar/toolbarConstants';
 import { showCrudLoadingToast, showCrudSuccessToast, finishCrudLoadingToast } from '@/features/workspace/shared/crudFeedback';
 
 // Modular Imports
@@ -160,15 +162,20 @@ export function TransactionDock({ actions = [] }) {
     const templateLabel = getTransactionTemplateLabel(pageId);
 
     let userKey = 'guest';
+    let authUser = null;
     try {
         const pageProps = usePage()?.props || {};
-        const userObj = pageProps.auth?.user || pageProps.user || pageProps.dashboard?.user || {};
-        userKey = userObj.id || userObj.email || userObj.name || 'guest';
+        authUser = pageProps.auth?.user || pageProps.user || pageProps.dashboard?.user || null;
+        userKey = authUser?.id || authUser?.email || authUser?.name || 'guest';
     } catch (e) {
-      // Fallback aman
-
+        // Fallback outside Inertia context
     }
     const favoritesStorageKey = `pos_favorite_transactions_${userKey}`;
+    const isPrivileged = isOwnerUser(authUser);
+    const resourceKey = pageId ? (PAGE_ID_TO_RESOURCE_MAP[pageId] ?? pageId) : null;
+    const resourceAbility = resourceKey
+        ? (authUser?.abilities?.[resourceKey] ?? authUser?.abilities?.[pageId] ?? null)
+        : null;
 
     const resolvedActions = actions
         .filter((action) => {
@@ -177,9 +184,27 @@ export function TransactionDock({ actions = [] }) {
         })
         .map((action) => {
             if (action.id === 'save') {
+                const saveForbidden = Boolean(
+                    !isPrivileged &&
+                    resourceAbility &&
+                    resourceAbility.create === false &&
+                    resourceAbility.update === false,
+                );
                 return {
                     ...action,
+                    disabled: Boolean(action.disabled || saveForbidden),
                     items: undefined,
+                };
+            }
+            if (action.id === 'delete') {
+                const deleteForbidden = Boolean(
+                    !isPrivileged &&
+                    resourceAbility &&
+                    resourceAbility.delete === false,
+                );
+                return {
+                    ...action,
+                    disabled: Boolean(action.disabled || deleteForbidden),
                 };
             }
             if (action.id === 'document') {

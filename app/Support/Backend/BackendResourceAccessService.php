@@ -130,7 +130,8 @@ class BackendResourceAccessService
     protected array $permissionAliases = [
         'employees' => ['employees'],
         'salary-allowances' => ['salary-allowances', 'salary-allowance'],
-        'activity-log' => ['activity-log'],
+        'activity-logs' => ['activity-logs', 'activity-log'],
+        'journal-activity-logs' => ['journal-activity-logs', 'journal-activity-log'],
         'preferences' => ['preferences'],
         'accounts' => ['accounts', 'account-list'],
         'customers' => ['customers'],
@@ -144,14 +145,25 @@ class BackendResourceAccessService
         'units' => ['units', 'item-unit'],
         'brands' => ['brands', 'item-brand'],
         'product-categories' => ['product-categories', 'item-category'],
-        'item-location' => ['item-location', 'item-locations', 'product-opening-stocks'],
-        'minimum-stock' => ['minimum-stock', 'minimum-stocks'],
+        'item-locations' => ['item-locations', 'item-location', 'product-opening-stocks'],
+        'minimum-stocks' => ['minimum-stocks', 'minimum-stock'],
         'sales-invoices' => ['sales-invoices', 'sales-invoice'],
         'sales-receipts' => ['sales-receipts', 'sales-receipt'],
         'sales-returns' => ['sales-returns', 'sales-return'],
+        'purchase-deposits' => ['purchase-deposits', 'purchase-deposit'],
         'purchase-invoices' => ['purchase-invoices', 'purchase-invoice'],
         'purchase-payments' => ['purchase-payments', 'purchase-payment'],
         'purchase-returns' => ['purchase-returns', 'purchase-return'],
+        'expense-entries' => ['expense-entries', 'expense-entry'],
+        'payroll-entries' => ['payroll-entries', 'payroll-entry'],
+        'general-journals' => ['general-journals', 'general-journal'],
+        'cash-payments' => ['cash-payments', 'cash-payment'],
+        'cash-receipts' => ['cash-receipts', 'cash-receipt'],
+        'bank-transfers' => ['bank-transfers', 'bank-transfer'],
+        'bank-statements' => ['bank-statements', 'bank-statement'],
+        'bank-histories' => ['bank-histories', 'bank-history'],
+        'bank-reconciliations' => ['bank-reconciliations', 'bank-reconciliation'],
+        'inventory-adjustments' => ['inventory-adjustments', 'inventory-adjustment'],
         'stock-opname-orders' => ['stock-opname-orders', 'inventory-adjustment', 'stock-opname'],
         'stock-opname-results' => ['stock-opname-results', 'inventory-adjustment', 'stock-opname'],
         'stock-transfers' => ['stock-transfers', 'stock-transfer'],
@@ -159,6 +171,47 @@ class BackendResourceAccessService
         'access-groups' => ['access-groups', 'group-access'],
         'users' => ['users'],
     ];
+
+    /**
+     * Master-lookup resources readable by users with active operational permissions.
+     * @var list<string>
+     */
+    protected array $lookupResources = [
+        'products',
+        'customers',
+        'suppliers',
+        'warehouses',
+        'units',
+        'product-categories',
+        'customer-categories',
+        'brands',
+        'accounts',
+        'payment-terms',
+        'taxes',
+        'employees',
+        'item-locations',
+    ];
+
+    /**
+     * Allow read-only index lookups for dropdowns when user has any active operational permission.
+     */
+    public function canAccessLookup(User $user, BackendResourceBlueprint $blueprint): bool
+    {
+        if (! in_array($blueprint->key, $this->lookupResources, true)) {
+            return false;
+        }
+
+        if ($this->supportsUserActivation() && ! (bool) $user->getAttribute('is_active')) {
+            return false;
+        }
+
+        $user->loadMissing('accessGroups.permissions');
+
+        return $user->accessGroups
+            ->filter(fn ($group) => (bool) $group->is_active && $this->isGroupWithinTimeLimits($group))
+            ->flatMap(fn ($group) => $group->permissions)
+            ->contains(fn (AccessGroupPermission $permission) => $this->canView($permission));
+    }
 
     /**
      * @return Collection<int, AccessGroupPermission>
