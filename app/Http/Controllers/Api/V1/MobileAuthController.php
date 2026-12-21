@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Domain\Organization\Models\Employee;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
@@ -105,6 +106,13 @@ class MobileAuthController extends Controller
             ], 403);
         }
 
+        if (! $isPrivileged && ! $this->hasActiveEmployeeRecord($user)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Akun Anda belum terdaftar sebagai karyawan aktif toko. Hubungi Owner.',
+            ], 403);
+        }
+
         $user->update(['last_login_at' => now()]);
 
         $deviceName = ! empty($deviceNameInput) ? $deviceNameInput : 'Mobile Device';
@@ -134,6 +142,27 @@ class MobileAuthController extends Controller
         ]);
     }
 
+    private function hasActiveEmployeeRecord(User $user): bool
+    {
+        $email = strtolower(trim((string) $user->email));
+        $name = strtolower(trim((string) $user->name));
+
+        return Employee::query()
+            ->where(function ($query): void {
+                $query->where('is_active', true)->orWhereNull('is_active');
+            })
+            ->where(function ($query) use ($user, $email, $name): void {
+                $query->where('user_id', $user->id);
+                if ($email !== '') {
+                    $query->orWhereRaw('LOWER(email) = ?', [$email]);
+                }
+                if ($name !== '') {
+                    $query->orWhereRaw('LOWER(full_name) = ?', [$name]);
+                }
+            })
+            ->exists();
+    }
+
     private function formatUser(User $user): array
     {
         return [
@@ -141,6 +170,7 @@ class MobileAuthController extends Controller
             'name' => $user->name,
             'email' => $user->email,
             'phone' => $user->phone,
+            'is_active' => (bool) ($user->is_active ?? true),
             'roles' => $user->roles->pluck('code')->all(),
             'access_groups' => $user->accessGroups->pluck('name')->all(),
             'abilities' => app(\App\Support\Backend\BackendResourceAccessService::class)->abilitiesMapFor($user),
