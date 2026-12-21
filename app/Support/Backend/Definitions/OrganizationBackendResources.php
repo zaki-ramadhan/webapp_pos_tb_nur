@@ -65,7 +65,7 @@ class OrganizationBackendResources
                 with: ['branch', 'bankAccounts', 'user', 'attachments'],
                 storeRules: [
                     'branch_id' => ['nullable', 'integer', 'exists:branches,id'],
-                    'employee_code' => ['required', 'string', 'max:50', 'unique:employees,employee_code'],
+                    'employee_code' => ['nullable', 'string', 'max:50', 'unique:employees,employee_code'],
                     'employee_id_type' => ['nullable', 'string', 'max:50'],
                     'salutation' => ['nullable', 'string', 'max:20'],
                     'full_name' => ['required', 'string', 'max:160'],

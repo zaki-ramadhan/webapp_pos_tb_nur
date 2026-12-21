@@ -319,15 +319,8 @@ export function parseNumericInput(value) {
     return parseAmountInput(value, { allowDecimal: true, emptyValue: 0 }) ?? 0;
 }
 
-export function buildGeneratedDocumentNumber(pageId) {
-    const prefix = DOCUMENT_PREFIXES[pageId] ?? 'DOC';
-    const now = new Date();
-    const year = now.getFullYear();
-    const month = String(now.getMonth() + 1).padStart(2, '0');
-    const day = String(now.getDate()).padStart(2, '0');
-    const time = `${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}${String(now.getSeconds()).padStart(2, '0')}`;
-
-    return `${prefix}.${year}.${month}.${day}.${time}`;
+export function buildGeneratedDocumentNumber() {
+    return 'AUTO';
 }
 
 export function buildOperationDocumentPayload(values, pageId, backendConfig) {

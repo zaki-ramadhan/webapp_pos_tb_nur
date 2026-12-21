@@ -1,9 +1,9 @@
 import { normalizeDisplayDate } from '@/features/workspace/backend/workspaceBackendAdapters';
 import { normalizePhoneNumber } from '@/features/workspace/shared/phoneFormatting';
-import { emptyStringToNull, buildEmployeeCode, parseNullableCurrencyInput } from './employeeHelpers';
+import { emptyStringToNull, parseNullableCurrencyInput } from './employeeHelpers';
 
 export function buildEmployeePayload(values) {
-    const employeeCode = String(values.employeeCode ?? '').trim() || buildEmployeeCode(values.employeeIdType);
+    const employeeCode = String(values.employeeCode ?? '').trim() || null;
     const bankName = String(values.bankName ?? '').trim();
     const bankAccountNumber = String(values.bankAccountNumber ?? '').trim();
     const bankAccountHolder = String(values.bankAccountHolder ?? '').trim();
@@ -39,7 +39,7 @@ export function buildEmployeePayload(values) {
         previous_income: values.subjectToIncomeTax ? parseNullableCurrencyInput(values.previousIncome) : null,
         previous_tax: values.subjectToIncomeTax ? parseNullableCurrencyInput(values.previousTax) : null,
         is_salesperson: Boolean(values.isSalesperson),
-        user_id: values.isSalesperson ? (values.__userId ?? null) : null,
+        user_id: values.__userId ?? null,
         notes: emptyStringToNull(values.note),
         is_active: true,
         bank_accounts: hasBankAccount

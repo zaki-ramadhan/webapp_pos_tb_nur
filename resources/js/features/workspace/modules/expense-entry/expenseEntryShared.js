@@ -159,12 +159,7 @@ export function buildFormState(source = {}) {
 }
 
 export function buildGeneratedExpenseEntryNumber() {
-    const now = new Date();
-    const year = now.getFullYear();
-    const month = String(now.getMonth() + 1).padStart(2, '0');
-    const time = `${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}${String(now.getSeconds()).padStart(2, '0')}`;
-
-    return `EXP.${year}.${month}.${time}`;
+    return 'AUTO';
 }
 
 export function buildExpenseEntryPayload(values) {

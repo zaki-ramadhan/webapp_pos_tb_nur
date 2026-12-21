@@ -218,7 +218,7 @@ export default function ItemCategoryFormView({
             execute: async () => {
                 const payload = {
                     name: values.name.trim(),
-                    code: isDetail ? detailRow.code : 'CAT-' + values.name.trim().replace(/\s+/g, '-').toUpperCase() + '-' + Date.now(),
+                    code: isDetail ? detailRow.code : null,
                     parent_id: values.isSubCategory ? (values.parentId || null) : null,
                     is_default: values.isDefault,
                     is_active: true,
