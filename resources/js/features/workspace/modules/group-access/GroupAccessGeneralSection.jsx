@@ -35,6 +35,7 @@ export function GroupAccessGeneralSection({
     general,
     values,
     currentGroupId = null,
+    isNameDisabled = false,
     onChangeName,
     onChangeAccessLimitation,
     onChangeAccessLimitDays,
@@ -54,12 +55,13 @@ export function GroupAccessGeneralSection({
                     <TextInputComponent
                         id={general.nameField?.id}
                         value={values.groupName}
+                        disabled={isNameDisabled}
                         onChange={(event) => onChangeName(event.target.value)}
                         trailing={
-                            general.nameField?.clearable ? <CloseIcon className="h-[18px] w-[18px] text-section-tab-neutral-text" /> : null
+                            !isNameDisabled && general.nameField?.clearable ? <CloseIcon className="h-[18px] w-[18px] text-section-tab-neutral-text" /> : null
                         }
-                        className="h-[36px] rounded-[4px] border-brand-blue-border-light shadow-focus-blue-medium"
-                        inputClassName="text-xs sm:text-sm text-brand-dark"
+                        className={`h-[36px] rounded-[4px] border-brand-blue-border-light shadow-focus-blue-medium ${isNameDisabled ? 'bg-slate-100 cursor-not-allowed opacity-75' : ''}`.trim()}
+                        inputClassName="text-xs sm:text-sm text-brand-dark disabled:cursor-not-allowed"
                     />
                 </div>
 

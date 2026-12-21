@@ -1,3 +1,9 @@
+export const PROTECTED_ACCESS_GROUP_NAMES = new Set(['kasir', 'owner']);
+
+export function isProtectedAccessGroupName(name) {
+    return PROTECTED_ACCESS_GROUP_NAMES.has(String(name ?? '').trim().toLowerCase());
+}
+
 export function clonePermissionCategories(categories = []) {
     return categories.map((category) => ({
         ...category,
@@ -193,6 +199,20 @@ function buildPermissionMap(permissions = []) {
     }, {});
 }
 
+function resolvePermissionForRow(permissionMap, rowId) {
+    const key = String(rowId ?? '').trim();
+    if (permissionMap[key]) {
+        return permissionMap[key];
+    }
+    if (permissionMap[`${key}s`]) {
+        return permissionMap[`${key}s`];
+    }
+    if (key.endsWith('s') && permissionMap[key.slice(0, -1)]) {
+        return permissionMap[key.slice(0, -1)];
+    }
+    return permissionMap['*'] ?? null;
+}
+
 export function applyBackendPermissions(categories = [], permissions = []) {
     const permissionMap = buildPermissionMap(permissions);
 
@@ -200,15 +220,18 @@ export function applyBackendPermissions(categories = [], permissions = []) {
         ...category,
         sections: (category.sections ?? []).map((section) => ({
             ...section,
-            rows: (section.rows ?? []).map((row) => ({
-                ...row,
-                permissions: permissionMap[row.id]
-                    ? {
-                          ...row.permissions,
-                          ...permissionMap[row.id],
-                      }
-                    : { ...(row.permissions ?? {}) },
-            })),
+            rows: (section.rows ?? []).map((row) => {
+                const matched = resolvePermissionForRow(permissionMap, row.id);
+                return {
+                    ...row,
+                    permissions: matched
+                        ? {
+                              ...row.permissions,
+                              ...matched,
+                          }
+                        : { ...(row.permissions ?? {}) },
+                };
+            }),
         })),
     }));
 }

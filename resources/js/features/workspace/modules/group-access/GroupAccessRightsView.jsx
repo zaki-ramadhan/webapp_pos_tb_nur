@@ -50,7 +50,7 @@ function FragmentSection({ section, columns, onTogglePermission }) {
                     </td>
 
                     {columns.map((column) => (
-                        <td key={column.id} className="px-4 py-1.5">
+                        <td key={column.id} className="w-[82px] px-2 py-1.5 text-center">
                             <PermissionCell
                                 checked={Boolean(row.permissions?.[column.id])}
                                 onChange={() => onTogglePermission(section.id, row.id, column.id)}
@@ -75,12 +75,12 @@ function PermissionMatrix({
     return (
         <div className={`min-h-0 overflow-hidden ${className}`.trim()}>
             <div className="h-full overflow-auto">
-                <table className="w-full min-w-[860px] border-collapse">
+                <table className="w-full border-collapse">
                     <thead className="sticky top-0 z-10">
                         <tr className="bg-tab-view-active-text text-white">
-                            <th className="px-5 py-2 text-center text-sm font-light">Hak Akses</th>
+                            <th className="px-5 py-2 text-left text-sm font-light">Hak Akses</th>
                             {columns.map((column) => (
-                                <th key={column.id} className="px-4 py-2 text-center text-sm font-light">
+                                <th key={column.id} className="w-[82px] px-2 py-2 text-center text-sm font-light whitespace-nowrap">
                                     {column.label}
                                 </th>
                             ))}
@@ -94,7 +94,7 @@ function PermissionMatrix({
                                     : false;
 
                                 return (
-                                    <th key={column.id} className="!bg-[#E5E7EB] px-4 py-2">
+                                    <th key={column.id} className="!bg-[#E5E7EB] w-[82px] px-2 py-2 text-center">
                                         <PermissionCell
                                             checked={checked}
                                             onChange={() => onToggleColumn(column.id, !checked)}

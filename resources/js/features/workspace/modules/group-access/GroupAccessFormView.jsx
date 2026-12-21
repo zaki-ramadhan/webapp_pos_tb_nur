@@ -16,6 +16,7 @@ import {
     buildGroupAccessPayload,
     buildGeneralState,
     buildInitialPermissionCategories,
+    isProtectedAccessGroupName,
     normalizeSelectedUsers,
     resolveDeleteConfirmationMessage,
 } from './groupAccessUtils';
@@ -36,6 +37,7 @@ export default function GroupAccessFormView({ pageId, activeLevel2Tab, form, onO
     const recordId = activeLevel2Tab?.tabType === 'detail' && !isDuplicated ? activeLevel2Tab.recordId : null;
     const isDetail = Boolean(recordId);
     const initialGeneralSnapshot = useMemo(() => buildGeneralState(form.general), [form.general]);
+    const isProtectedGroup = isDetail && isProtectedAccessGroupName(initialGeneralSnapshot.groupName);
     const initialCategoriesSnapshot = useMemo(
         () => buildInitialPermissionCategories(form.permissions, form.permissionPreset),
         [form.permissions, form.permissionPreset],
@@ -169,7 +171,7 @@ export default function GroupAccessFormView({ pageId, activeLevel2Tab, form, onO
             saveDisabled={saveDisabled}
             onSave={handleSave}
             actionsSlot={
-                isDetail ? (
+                isDetail && !isProtectedGroup ? (
                     <DockActionButton
                         label={saving ? 'Memproses...' : 'Hapus'}
                         tone="danger"
@@ -192,6 +194,7 @@ export default function GroupAccessFormView({ pageId, activeLevel2Tab, form, onO
                     general={form.general}
                     values={generalValues}
                     currentGroupId={recordId}
+                    isNameDisabled={isProtectedGroup}
                     onChangeName={(nextValue) =>
                         setGeneralValues((currentValues) => ({
                             ...currentValues,
