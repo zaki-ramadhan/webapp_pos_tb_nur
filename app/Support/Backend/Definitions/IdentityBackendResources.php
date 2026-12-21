@@ -6,6 +6,7 @@ use App\Domain\Identity\Models\AccessGroup;
 use App\Domain\Identity\Models\NumberingSequence;
 use App\Domain\Identity\Models\Role;
 use App\Domain\Identity\Models\TransactionApprovalRule;
+use App\Domain\Organization\Models\Employee;
 use App\Models\User;
 use App\Support\Backend\BackendRelationSync;
 use App\Support\Backend\BackendResourceBlueprint;
@@ -141,6 +142,10 @@ class IdentityBackendResources
 
                     if (array_key_exists('branch_ids', $payload)) {
                         BackendRelationSync::syncBelongsToMany($record, 'branches', $payload['branch_ids']);
+                    }
+
+                    if ($record instanceof User) {
+                        self::syncCashierProvisioning($record);
                     }
                 },
             ),
@@ -288,5 +293,66 @@ class IdentityBackendResources
             'steps.*.step_order' => ['sometimes', 'integer', 'min:1'],
             'steps.*.min_approvals' => ['sometimes', 'integer', 'min:1'],
         ];
+    }
+
+    /**
+     * Auto-links default Kasir access group and Employee record only when
+     * an authorized admin/owner explicitly assigns a cashier role.
+     */
+    private static function syncCashierProvisioning(User $user): void
+    {
+        $hasCashierRole = $user->roles()
+            ->where(function ($query): void {
+                $query->whereIn('roles.code', ['operator', 'kasir', 'cashier'])
+                    ->orWhereRaw('LOWER(roles.name) LIKE ?', ['%kasir%'])
+                    ->orWhereRaw('LOWER(roles.name) LIKE ?', ['%cashier%']);
+            })
+            ->exists();
+
+        if (! $hasCashierRole) {
+            return;
+        }
+
+        if ($user->accessGroups()->count() === 0) {
+            $defaultGroup = AccessGroup::query()
+                ->whereRaw('LOWER(name) = ?', ['kasir'])
+                ->first();
+            if ($defaultGroup) {
+                $user->accessGroups()->syncWithoutDetaching([$defaultGroup->id]);
+            }
+        }
+
+        if (Employee::query()->where('user_id', $user->id)->exists()) {
+            return;
+        }
+
+        $email = strtolower(trim((string) $user->email));
+        if ($email !== '') {
+            $existingByEmail = Employee::query()
+                ->whereNull('user_id')
+                ->whereRaw('LOWER(email) = ?', [$email])
+                ->first();
+            if ($existingByEmail) {
+                $existingByEmail->update(['user_id' => $user->id]);
+
+                return;
+            }
+        }
+
+        $counter = max((int) Employee::query()->max('id'), 0) + 1;
+        do {
+            $code = 'EMP-'.str_pad((string) $counter, 3, '0', STR_PAD_LEFT);
+            $counter++;
+        } while (Employee::query()->where('employee_code', $code)->exists());
+
+        Employee::query()->create([
+            'employee_code' => $code,
+            'full_name' => $user->name,
+            'email' => $user->email ?: null,
+            'mobile_phone' => $user->phone ?: null,
+            'position' => 'Kasir Toko',
+            'is_active' => (bool) ($user->is_active ?? true),
+            'user_id' => $user->id,
+        ]);
     }
 }
