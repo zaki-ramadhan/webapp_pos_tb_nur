@@ -46,6 +46,16 @@ class BackendResourceWriter
      */
     public function update(BackendResourceBlueprint $blueprint, Model $record, array $payload): Model
     {
+        if ($blueprint->key === 'access-groups' && array_key_exists('name', $payload)) {
+            $currentName = strtolower(trim((string) ($record->name ?? '')));
+            $nextName = strtolower(trim((string) ($payload['name'] ?? '')));
+            if (in_array($currentName, ['kasir', 'owner'], true) && $nextName !== $currentName) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'name' => ['Nama grup akses bawaan (Kasir/Owner) tidak dapat diubah.'],
+                ]);
+            }
+        }
+
         if ($record instanceof \App\Domain\Finance\Models\Account) {
             $origBal = (float) ($record->opening_balance ?? 0);
             $newBal = array_key_exists('opening_balance', $payload) ? (float) ($payload['opening_balance'] ?? 0) : $origBal;
@@ -72,6 +82,15 @@ class BackendResourceWriter
     public function delete(BackendResourceBlueprint $blueprint, Model $record): void
     {
         DB::transaction(function () use ($blueprint, $record): void {
+            if ($blueprint->key === 'access-groups') {
+                $groupName = strtolower(trim((string) ($record->name ?? '')));
+                if (in_array($groupName, ['kasir', 'owner'], true)) {
+                    throw \Illuminate\Validation\ValidationException::withMessages([
+                        'name' => ['Grup akses bawaan (Kasir/Owner) tidak dapat dihapus.'],
+                    ]);
+                }
+            }
+
             if ($record instanceof \App\Domain\Finance\Models\Account) {
                 $journal = \App\Support\Backend\Definitions\FinanceBackendResources::findOpeningBalanceJournal($record);
                 if ($journal && $journal->is_closed) {
@@ -890,6 +909,11 @@ class BackendResourceWriter
             // Post to Jurnal Umum
             $this->postToGeneralJournal($freshRecord);
 
+            // Auto-create sales receipt atomically for paid invoices (e.g. POS mobile)
+            if ($blueprint->key === 'sales-invoices' && !$wasExisting && $freshRecord instanceof \App\Domain\Support\Models\OperationDocument) {
+                $this->autoCreateSalesReceiptForPaidInvoice($freshRecord);
+            }
+
             // Reconcile payment status
             $this->reconcilePayments($blueprint, $freshRecord, $oldDocs);
 
@@ -1491,6 +1515,117 @@ class BackendResourceWriter
         foreach ($lines as $line) {
             $journal->lines()->create($line);
         }
+    }
+
+    /**
+     * Atomically creates a SalesReceipt when a new sales invoice arrives with paid_amount > 0.
+     * Skips invoices already covered by advance payments or existing receipts (idempotent).
+     */
+    protected function autoCreateSalesReceiptForPaidInvoice(\App\Domain\Support\Models\OperationDocument $invoice): void
+    {
+        $meta = is_array($invoice->metadata) ? $invoice->metadata : [];
+        // Restrict auto-receipt strictly to paid mobile POS checkouts (never credit/tempo or web flows).
+        $method = strtolower(trim((string) ($invoice->payment_method ?? '')));
+        if (($meta['source'] ?? null) !== 'mobile_pos' || in_array($method, ['credit', 'tempo'], true)) {
+            return;
+        }
+
+        $totalAmount = round((float) ($invoice->total_amount ?? 0), 2);
+        $rawPaid = round((float) ($invoice->paid_amount ?? 0), 2);
+        if ($totalAmount <= 0 || $rawPaid <= 0 || blank($invoice->document_number)) {
+            return;
+        }
+
+        $advanceTotal = 0.0;
+        if (!empty($meta['advance_payments']) && is_array($meta['advance_payments'])) {
+            foreach ($meta['advance_payments'] as $adv) {
+                $amt = $adv['amount'] ?? 0;
+                if (is_string($amt)) {
+                    $amt = (float) preg_replace('/[^\d.]/', '', $amt);
+                }
+                $advanceTotal += (float) $amt;
+            }
+        }
+
+        $receiptAmount = round(min($rawPaid, $totalAmount) - $advanceTotal, 2);
+        if ($receiptAmount <= 0) {
+            return;
+        }
+
+        $alreadyExists = DB::table('operation_documents')
+            ->where('document_type', 'sales_receipt')
+            ->whereNotIn('status', ['Void', 'Cancelled', 'void', 'cancelled'])
+            ->where(function ($q) use ($invoice) {
+                $q->where('related_document_id', $invoice->id)
+                    ->orWhere('reference_number', $invoice->document_number)
+                    ->orWhereExists(function ($sub) use ($invoice) {
+                        $sub->select(DB::raw(1))
+                            ->from('operation_document_lines')
+                            ->whereColumn('operation_document_lines.operation_document_id', 'operation_documents.id')
+                            ->where('operation_document_lines.reference_code', $invoice->document_number);
+                    });
+            })
+            ->exists();
+
+        if ($alreadyExists) {
+            return;
+        }
+
+        $entryDate = $invoice->entry_date
+            ? \Carbon\Carbon::parse($invoice->entry_date)->toDateString()
+            : now()->toDateString();
+        $receiptNumber = $this->generateNextSequentialNumber('sales-receipts', $entryDate);
+        $paidTotal = round(min($totalAmount, $receiptAmount + $advanceTotal), 2);
+        $outstanding = max(0.0, round($totalAmount - $paidTotal, 2));
+        $status = $outstanding <= 0.01 ? 'Lunas' : 'Belum Lunas';
+
+        $receipt = \App\Domain\Sales\Models\SalesReceipt::create([
+            'document_type' => 'sales_receipt',
+            'branch_id' => $invoice->branch_id,
+            'warehouse_id' => $invoice->warehouse_id,
+            'customer_id' => $invoice->customer_id,
+            'currency_id' => $invoice->currency_id,
+            'primary_account_id' => $invoice->primary_account_id,
+            'related_document_id' => $invoice->id,
+            'responsible_user_id' => $invoice->responsible_user_id,
+            'document_number' => $receiptNumber,
+            'reference_number' => $invoice->document_number,
+            'status' => 'Lunas',
+            'payment_method' => $invoice->payment_method ?: 'cash',
+            'entry_date' => $entryDate,
+            'subtotal' => $receiptAmount,
+            'discount_total' => 0,
+            'tax_total' => 0,
+            'total_amount' => $receiptAmount,
+            'paid_amount' => $receiptAmount,
+            'outstanding_amount' => 0,
+            'notes' => $invoice->notes,
+            'metadata' => [
+                'auto_from_invoice' => true,
+                'bank_name' => $meta['bank_name'] ?? null,
+                'change_amount' => max(0.0, round($rawPaid - $totalAmount, 2)),
+            ],
+        ]);
+
+        $receipt->lines()->create([
+            'line_type' => 'payment',
+            'customer_id' => $invoice->customer_id,
+            'reference_code' => $invoice->document_number,
+            'description' => 'Pembayaran Faktur ' . $invoice->document_number,
+            'quantity' => 1,
+            'unit_price' => $receiptAmount,
+            'discount_amount' => 0,
+            'tax_amount' => 0,
+            'total_amount' => $receiptAmount,
+            'line_date' => $entryDate,
+            'sort_order' => 1,
+        ]);
+
+        $invoice->update([
+            'paid_amount' => $paidTotal,
+            'outstanding_amount' => $outstanding,
+            'status' => $status,
+        ]);
     }
 
     /**
