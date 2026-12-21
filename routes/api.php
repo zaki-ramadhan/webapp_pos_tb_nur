@@ -201,6 +201,9 @@ Route::prefix('v1')->group(function () use ($banksHandler): void {
 
         Route::post('/attachments/upload', [\App\Http\Controllers\Api\AttachmentUploadController::class, 'upload'])->middleware('throttle:30,1');
         Route::get('/banks', $banksHandler);
+        Route::get('/cashier-shifts', [\App\Http\Controllers\Api\V1\CashierShiftController::class, 'index']);
+        Route::post('/cashier-shifts', [\App\Http\Controllers\Api\V1\CashierShiftController::class, 'upsert']);
+        Route::post('/cashier-shifts/{id}/inspect', [\App\Http\Controllers\Api\V1\CashierShiftController::class, 'inspect']);
         Route::get('/resources', [BackendResourceController::class, 'resources']);
         Route::get('/live-updates', [BackendResourceController::class, 'liveUpdates']);
         Route::get('/{resource}', [BackendResourceController::class, 'index']);
