@@ -87,31 +87,59 @@ class BackendResourceController extends Controller
         }
         $this->appendComputedResourceAttributes($resource, $record);
 
-        if (in_array($resource, ['sales-returns', 'expense-entries'], true)) {
-            $actor = trim((string) ($request->user()?->name ?? 'Kasir'));
-            $amount = 'Rp'.number_format((float) ($record->total_amount ?? 0), 0, ',', '.');
-            $docNo = (string) ($record->document_number ?? '-');
-            if ($resource === 'sales-returns') {
-                \App\Services\FcmNotificationService::sendToOwnerTopic(
-                    'Retur penjualan baru',
-                    "{$actor} mencatat retur {$docNo} senilai {$amount}. Silakan cek detailnya.",
-                    ['type' => 'sales_return', 'document_number' => $docNo],
-                );
-            } else {
-                $cat = trim((string) ($record->notes ?? 'Biaya'));
-                $cat = explode(' - ', $cat)[0] ?: 'Biaya';
-                \App\Services\FcmNotificationService::sendToOwnerTopic(
-                    'Pencatatan biaya baru',
-                    "{$actor} mencatat biaya {$cat} sebesar {$amount}.",
-                    ['type' => 'expense_entry', 'document_number' => $docNo],
-                );
-            }
-        }
+        $this->dispatchOwnerAlert($request, $resource, $record);
 
         return response()->json([
             'message' => "{$blueprint->label} berhasil ditambahkan.",
             'data' => $record,
         ], 201);
+    }
+
+    private function dispatchOwnerAlert(Request $request, string $resource, Model $record): void
+    {
+        if (!in_array($resource, ['sales-invoices', 'sales-returns', 'expense-entries'], true)) {
+            return;
+        }
+
+        $actor = trim((string) ($request->user()?->name ?? 'Kasir'));
+        $amount = 'Rp'.number_format((float) ($record->total_amount ?? 0), 0, ',', '.');
+        $docNo = (string) ($record->document_number ?? '-');
+
+        match ($resource) {
+            'sales-invoices' => \App\Services\FcmNotificationService::sendToOwnerTopic(
+                'Transaksi penjualan baru',
+                $this->formatSaleInvoiceAlertBody($actor, $docNo, $amount, $record),
+                ['type' => 'sales_invoice', 'document_number' => $docNo],
+            ),
+            'sales-returns' => \App\Services\FcmNotificationService::sendToOwnerTopic(
+                'Retur penjualan baru',
+                "{$actor} mencatat retur {$docNo} senilai {$amount}. Silakan cek detailnya.",
+                ['type' => 'sales_return', 'document_number' => $docNo],
+            ),
+            'expense-entries' => \App\Services\FcmNotificationService::sendToOwnerTopic(
+                'Pencatatan biaya baru',
+                "{$actor} mencatat biaya ".(explode(' - ', trim((string) ($record->notes ?? 'Biaya')))[0] ?: 'Biaya')." sebesar {$amount}.",
+                ['type' => 'expense_entry', 'document_number' => $docNo],
+            ),
+        };
+    }
+
+    private function formatSaleInvoiceAlertBody(string $actor, string $docNo, string $amount, Model $record): string
+    {
+        $rawMethod = strtolower(trim((string) ($record->payment_method ?? 'cash')));
+        $methodLabel = match ($rawMethod) {
+            'cash', 'tunai' => 'Tunai',
+            'bank_transfer', 'transfer', 'qris', 'non-tunai', 'non_tunai' => 'Non-Tunai',
+            'split' => 'Split',
+            default => ucfirst($rawMethod ?: 'Tunai'),
+        };
+
+        $outstanding = (float) ($record->outstanding_amount ?? 0);
+        $statusNote = $outstanding > 0
+            ? ' (sisa Rp'.number_format($outstanding, 0, ',', '.').')'
+            : '';
+
+        return "{$actor} memproses pembayaran {$docNo} senilai {$amount} via {$methodLabel}{$statusNote}.";
     }
 
     public function show(Request $request, string $resource, int $record): JsonResponse
