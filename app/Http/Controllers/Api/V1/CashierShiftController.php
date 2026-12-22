@@ -51,6 +51,10 @@ class CashierShiftController extends Controller
             'inspected_by' => ['nullable', 'string', 'max:160'],
         ]);
 
+        $previousStatus = CashierShift::query()
+            ->where('id', $validated['id'])
+            ->value('status');
+
         $shift = CashierShift::query()->updateOrCreate(
             ['id' => $validated['id']],
             [
@@ -79,8 +83,9 @@ class CashierShiftController extends Controller
 
         $this->touchLiveUpdates('upsert', $shift->id);
 
+        // Notify only on actual open/close transitions, not routine sales/cash updates.
         $who = trim((string) $shift->cashier_name) !== '' ? $shift->cashier_name : 'Kasir';
-        if ($shift->status === 'CLOSED') {
+        if ($previousStatus !== 'CLOSED' && $shift->status === 'CLOSED') {
             $actual = (float) ($shift->closing_cash_actual ?? 0);
             $expected = (float) $shift->opening_cash + (float) $shift->total_cash_sales + (float) $shift->total_cash_in - (float) $shift->total_cash_out;
             $variance = $actual - $expected;
@@ -92,7 +97,7 @@ class CashierShiftController extends Controller
                 "{$who} menutup shift. Laporan tunai Rp".number_format($actual, 0, ',', '.')." {$varianceText}.",
                 ['type' => 'shift_closed', 'shift_id' => $shift->id],
             );
-        } else {
+        } elseif ($previousStatus === null && $shift->status === 'OPEN') {
             FcmNotificationService::sendToOwnerTopic(
                 'Shift baru dibuka',
                 "{$who} telah membuka shift dengan modal awal Rp".number_format((float) $shift->opening_cash, 0, ',', '.').'.',
