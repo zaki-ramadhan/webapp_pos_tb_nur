@@ -87,6 +87,27 @@ class BackendResourceController extends Controller
         }
         $this->appendComputedResourceAttributes($resource, $record);
 
+        if (in_array($resource, ['sales-returns', 'expense-entries'], true)) {
+            $actor = trim((string) ($request->user()?->name ?? 'Kasir'));
+            $amount = 'Rp'.number_format((float) ($record->total_amount ?? 0), 0, ',', '.');
+            $docNo = (string) ($record->document_number ?? '-');
+            if ($resource === 'sales-returns') {
+                \App\Services\FcmNotificationService::sendToOwnerTopic(
+                    'Retur penjualan baru',
+                    "{$actor} mencatat retur {$docNo} senilai {$amount}. Silakan cek detailnya.",
+                    ['type' => 'sales_return', 'document_number' => $docNo],
+                );
+            } else {
+                $cat = trim((string) ($record->notes ?? 'Biaya'));
+                $cat = explode(' - ', $cat)[0] ?: 'Biaya';
+                \App\Services\FcmNotificationService::sendToOwnerTopic(
+                    'Pencatatan biaya baru',
+                    "{$actor} mencatat biaya {$cat} sebesar {$amount}.",
+                    ['type' => 'expense_entry', 'document_number' => $docNo],
+                );
+            }
+        }
+
         return response()->json([
             'message' => "{$blueprint->label} berhasil ditambahkan.",
             'data' => $record,

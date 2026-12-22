@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Models\CashierShift;
+use App\Services\FcmNotificationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -77,6 +78,27 @@ class CashierShiftController extends Controller
         );
 
         $this->touchLiveUpdates('upsert', $shift->id);
+
+        $who = trim((string) $shift->cashier_name) !== '' ? $shift->cashier_name : 'Kasir';
+        if ($shift->status === 'CLOSED') {
+            $actual = (float) ($shift->closing_cash_actual ?? 0);
+            $expected = (float) $shift->opening_cash + (float) $shift->total_cash_sales + (float) $shift->total_cash_in - (float) $shift->total_cash_out;
+            $variance = $actual - $expected;
+            $varianceText = $variance == 0.0
+                ? 'tanpa selisih'
+                : 'dengan selisih '.($variance < 0 ? '-' : '').'Rp'.number_format(abs($variance), 0, ',', '.');
+            FcmNotificationService::sendToOwnerTopic(
+                'Shift telah ditutup',
+                "{$who} menutup shift. Laporan tunai Rp".number_format($actual, 0, ',', '.')." {$varianceText}.",
+                ['type' => 'shift_closed', 'shift_id' => $shift->id],
+            );
+        } else {
+            FcmNotificationService::sendToOwnerTopic(
+                'Shift baru dibuka',
+                "{$who} telah membuka shift dengan modal awal Rp".number_format((float) $shift->opening_cash, 0, ',', '.').'.',
+                ['type' => 'shift_opened', 'shift_id' => $shift->id],
+            );
+        }
 
         return response()->json([
             'success' => true,
