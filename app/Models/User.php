@@ -34,6 +34,7 @@ class User extends Authenticatable
         'email',
         'google_id',
         'google_avatar',
+        'avatar_asset',
         'phone',
         'password',
         'is_active',

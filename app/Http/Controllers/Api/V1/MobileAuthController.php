@@ -142,6 +142,26 @@ class MobileAuthController extends Controller
         ]);
     }
 
+    public function updateAvatar(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'avatar_asset' => [
+                'required',
+                'string',
+                'max:120',
+                'regex:/^assets\/images\/avatars\/avatar_(0[1-9]|1[0-2])\.png$/',
+            ],
+        ]);
+
+        $user = $request->user();
+        $user->update(['avatar_asset' => $validated['avatar_asset']]);
+
+        return response()->json([
+            'success' => true,
+            'data' => ['avatar_asset' => $user->avatar_asset],
+        ]);
+    }
+
     private function hasActiveEmployeeRecord(User $user): bool
     {
         $email = strtolower(trim((string) $user->email));
@@ -170,6 +190,7 @@ class MobileAuthController extends Controller
             'name' => $user->name,
             'email' => $user->email,
             'phone' => $user->phone,
+            'avatar_asset' => $user->avatar_asset,
             'is_active' => (bool) ($user->is_active ?? true),
             'roles' => $user->roles->pluck('code')->all(),
             'access_groups' => $user->accessGroups->pluck('name')->all(),
