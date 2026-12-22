@@ -93,13 +93,13 @@ class CashierShiftController extends Controller
                 ? 'tanpa selisih'
                 : 'dengan selisih '.($variance < 0 ? '-' : '').'Rp'.number_format(abs($variance), 0, ',', '.');
             FcmNotificationService::sendToOwnerTopic(
-                'Shift telah ditutup',
-                "{$who} menutup shift. Laporan tunai Rp".number_format($actual, 0, ',', '.')." {$varianceText}.",
+                'Shift Telah Ditutup',
+                "{$who} telah menutup shift. Laporan tunai Rp".number_format($actual, 0, ',', '.')." {$varianceText}.",
                 ['type' => 'shift_closed', 'shift_id' => $shift->id],
             );
         } elseif ($previousStatus === null && $shift->status === 'OPEN') {
             FcmNotificationService::sendToOwnerTopic(
-                'Shift baru dibuka',
+                'Shift Baru Dibuka',
                 "{$who} telah membuka shift dengan modal awal Rp".number_format((float) $shift->opening_cash, 0, ',', '.').'.',
                 ['type' => 'shift_opened', 'shift_id' => $shift->id],
             );

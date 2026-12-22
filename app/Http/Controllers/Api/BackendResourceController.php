@@ -107,18 +107,18 @@ class BackendResourceController extends Controller
 
         match ($resource) {
             'sales-invoices' => \App\Services\FcmNotificationService::sendToOwnerTopic(
-                'Transaksi penjualan baru',
+                'Transaksi Penjualan Baru',
                 $this->formatSaleInvoiceAlertBody($actor, $docNo, $amount, $record),
                 ['type' => 'sales_invoice', 'document_number' => $docNo],
             ),
             'sales-returns' => \App\Services\FcmNotificationService::sendToOwnerTopic(
-                'Retur penjualan baru',
-                "{$actor} mencatat retur {$docNo} senilai {$amount}. Silakan cek detailnya.",
+                'Retur Penjualan Baru',
+                "{$actor} telah mencatat retur {$docNo} senilai {$amount}. Silakan periksa detailnya.",
                 ['type' => 'sales_return', 'document_number' => $docNo],
             ),
             'expense-entries' => \App\Services\FcmNotificationService::sendToOwnerTopic(
-                'Pencatatan biaya baru',
-                "{$actor} mencatat biaya ".(explode(' - ', trim((string) ($record->notes ?? 'Biaya')))[0] ?: 'Biaya')." sebesar {$amount}.",
+                'Pencatatan Biaya Baru',
+                "{$actor} telah mencatat biaya ".(explode(' - ', trim((string) ($record->notes ?? 'Biaya')))[0] ?: 'Biaya')." sebesar {$amount}.",
                 ['type' => 'expense_entry', 'document_number' => $docNo],
             ),
         };
@@ -139,7 +139,7 @@ class BackendResourceController extends Controller
             ? ' (sisa Rp'.number_format($outstanding, 0, ',', '.').')'
             : '';
 
-        return "{$actor} memproses pembayaran {$docNo} senilai {$amount} via {$methodLabel}{$statusNote}.";
+        return "{$actor} telah mencatat pembayaran {$docNo} senilai {$amount} via {$methodLabel}{$statusNote}.";
     }
 
     public function show(Request $request, string $resource, int $record): JsonResponse
