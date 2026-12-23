@@ -198,6 +198,7 @@ Route::prefix('v1')->group(function () use ($banksHandler): void {
     Route::middleware(['auth:sanctum', 'throttle:api', \App\Http\Middleware\EnsureUserHasStoreAccess::class])->group(function () use ($banksHandler): void {
         Route::get('/auth/me', [\App\Http\Controllers\Api\V1\MobileAuthController::class, 'me']);
         Route::patch('/auth/avatar', [\App\Http\Controllers\Api\V1\MobileAuthController::class, 'updateAvatar']);
+        Route::post('/auth/fcm-token', [\App\Http\Controllers\Api\V1\MobileAuthController::class, 'updateFcmToken']);
         Route::post('/auth/logout', [\App\Http\Controllers\Api\V1\MobileAuthController::class, 'logout']);
 
         Route::post('/attachments/upload', [\App\Http\Controllers\Api\AttachmentUploadController::class, 'upload'])->middleware('throttle:30,1');

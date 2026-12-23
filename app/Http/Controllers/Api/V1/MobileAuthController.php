@@ -162,6 +162,28 @@ class MobileAuthController extends Controller
         ]);
     }
 
+    public function updateFcmToken(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'fcm_token' => ['required', 'string', 'max:512'],
+        ]);
+
+        $token = trim($validated['fcm_token']);
+        $user = $request->user();
+
+        // Detach this device token from any previous user to prevent cross-account alerts.
+        User::query()
+            ->where('id', '!=', $user->id)
+            ->where('fcm_token', $token)
+            ->update(['fcm_token' => null]);
+
+        $user->update(['fcm_token' => $token]);
+
+        return response()->json([
+            'success' => true,
+        ]);
+    }
+
     private function hasActiveEmployeeRecord(User $user): bool
     {
         $email = strtolower(trim((string) $user->email));
@@ -202,8 +224,11 @@ class MobileAuthController extends Controller
     public function logout(Request $request): JsonResponse
     {
         $user = $request->user();
-        if ($user && $user->currentAccessToken()) {
-            $user->currentAccessToken()->delete();
+        if ($user) {
+            $user->update(['fcm_token' => null]);
+            if ($user->currentAccessToken()) {
+                $user->currentAccessToken()->delete();
+            }
         }
 
         return response()->json([

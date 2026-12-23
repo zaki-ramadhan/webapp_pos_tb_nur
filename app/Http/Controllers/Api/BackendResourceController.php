@@ -100,25 +100,35 @@ class BackendResourceController extends Controller
         if (!in_array($resource, ['sales-invoices', 'sales-returns', 'expense-entries'], true)) {
             return;
         }
+        if (!\App\Services\FcmNotificationService::isFromMobilePos($request, $record)) {
+            return;
+        }
 
+        $actorUserId = $request->user()?->id ? (int) $request->user()->id : null;
         $actor = trim((string) ($request->user()?->name ?? 'Kasir'));
         $amount = 'Rp'.number_format((float) ($record->total_amount ?? 0), 0, ',', '.');
         $docNo = (string) ($record->document_number ?? '-');
 
         match ($resource) {
-            'sales-invoices' => \App\Services\FcmNotificationService::sendToOwnerTopic(
+            'sales-invoices' => \App\Services\FcmNotificationService::sendToOwners(
                 'Transaksi Penjualan Baru',
-                $this->formatSaleInvoiceAlertBody($actor, $docNo, $amount, $record),
+                fn (string $subject): string => $this->formatSaleInvoiceAlertBody($subject, $docNo, $amount, $record),
+                $actorUserId,
+                $actor,
                 ['type' => 'sales_invoice', 'document_number' => $docNo],
             ),
-            'sales-returns' => \App\Services\FcmNotificationService::sendToOwnerTopic(
+            'sales-returns' => \App\Services\FcmNotificationService::sendToOwners(
                 'Retur Penjualan Baru',
-                "{$actor} telah mencatat retur {$docNo} senilai {$amount}. Silakan periksa detailnya.",
+                static fn (string $subject): string => "{$subject} telah mencatat retur {$docNo} senilai {$amount}. Silakan periksa detailnya.",
+                $actorUserId,
+                $actor,
                 ['type' => 'sales_return', 'document_number' => $docNo],
             ),
-            'expense-entries' => \App\Services\FcmNotificationService::sendToOwnerTopic(
+            'expense-entries' => \App\Services\FcmNotificationService::sendToOwners(
                 'Pencatatan Biaya Baru',
-                "{$actor} telah mencatat biaya ".(explode(' - ', trim((string) ($record->notes ?? 'Biaya')))[0] ?: 'Biaya')." sebesar {$amount}.",
+                static fn (string $subject): string => "{$subject} telah mencatat biaya ".(explode(' - ', trim((string) ($record->notes ?? 'Biaya')))[0] ?: 'Biaya')." sebesar {$amount}.",
+                $actorUserId,
+                $actor,
                 ['type' => 'expense_entry', 'document_number' => $docNo],
             ),
         };

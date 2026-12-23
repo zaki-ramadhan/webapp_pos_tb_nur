@@ -83,7 +83,15 @@ class CashierShiftController extends Controller
 
         $this->touchLiveUpdates('upsert', $shift->id);
 
-        // Notify only on actual open/close transitions, not routine sales/cash updates.
+        // Notify only on actual open/close transitions triggered by Mobile Kasir.
+        if (! FcmNotificationService::isFromMobilePos($request)) {
+            return response()->json([
+                'success' => true,
+                'data' => $this->formatShift($shift),
+            ]);
+        }
+
+        $actorUserId = $request->user()?->id ? (int) $request->user()->id : null;
         $who = trim((string) $shift->cashier_name) !== '' ? $shift->cashier_name : 'Kasir';
         if ($previousStatus !== 'CLOSED' && $shift->status === 'CLOSED') {
             $actual = (float) ($shift->closing_cash_actual ?? 0);
@@ -92,15 +100,21 @@ class CashierShiftController extends Controller
             $varianceText = $variance == 0.0
                 ? 'tanpa selisih'
                 : 'dengan selisih '.($variance < 0 ? '-' : '').'Rp'.number_format(abs($variance), 0, ',', '.');
-            FcmNotificationService::sendToOwnerTopic(
+            $actualText = number_format($actual, 0, ',', '.');
+            FcmNotificationService::sendToOwners(
                 'Shift Telah Ditutup',
-                "{$who} telah menutup shift. Laporan tunai Rp".number_format($actual, 0, ',', '.')." {$varianceText}.",
+                static fn (string $subject): string => "{$subject} telah menutup shift. Laporan tunai Rp{$actualText} {$varianceText}.",
+                $actorUserId,
+                $who,
                 ['type' => 'shift_closed', 'shift_id' => $shift->id],
             );
         } elseif ($previousStatus === null && $shift->status === 'OPEN') {
-            FcmNotificationService::sendToOwnerTopic(
+            $openingText = number_format((float) $shift->opening_cash, 0, ',', '.');
+            FcmNotificationService::sendToOwners(
                 'Shift Baru Dibuka',
-                "{$who} telah membuka shift dengan modal awal Rp".number_format((float) $shift->opening_cash, 0, ',', '.').'.',
+                static fn (string $subject): string => "{$subject} telah membuka shift dengan modal awal Rp{$openingText}.",
+                $actorUserId,
+                $who,
                 ['type' => 'shift_opened', 'shift_id' => $shift->id],
             );
         }
