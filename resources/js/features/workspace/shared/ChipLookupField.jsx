@@ -42,7 +42,7 @@ export default function ChipLookupField({
         }
     };
 
-    function focusSearchButton(event) {
+    function handleWrapperClick(event) {
         if (disabled || hasItems) {
             return;
         }
@@ -57,12 +57,13 @@ export default function ChipLookupField({
         }
 
         searchButtonRef.current?.focus();
+        handleSearch();
     }
 
     return (
         <div
             ref={resolvedContentRef}
-            onMouseDown={hasItems ? undefined : focusSearchButton}
+            onClick={hasItems ? undefined : handleWrapperClick}
             aria-invalid={error}
             className={`flex w-full items-center overflow-hidden rounded-md border transition-[border-color,box-shadow] duration-150 ${error ? 'border-red-500 focus-within:border-red-500 focus-within:shadow-input-error-focus' : 'border-[#BBBBBB] focus-within:border-[var(--color-input-focus)] focus-within:shadow-[0_0_0_3px_var(--color-input-focus-ring)]'} ${disabled ? 'bg-ui-bg-panel text-slate-400 cursor-default' : error ? `bg-red-500/5 ${wrapperCursor}` : `bg-white ${wrapperCursor}`} ${heightClassName} ${className}`.trim()}
         >
