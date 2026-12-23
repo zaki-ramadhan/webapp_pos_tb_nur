@@ -141,6 +141,39 @@ class InventoryInquiryQueryService
             ->orderBy('inventory_document_lines.id', 'desc')
             ->get();
 
+        // Reserved stock from open sales orders per product + warehouse
+        $reservedMap = [];
+        $productIdsForReserve = $products->keys()->all();
+        if (!empty($productIdsForReserve)) {
+            $reservedRows = DB::table('operation_document_lines as odl')
+                ->join('operation_documents as od', 'odl.operation_document_id', '=', 'od.id')
+                ->where('od.document_type', 'sales_order')
+                ->where('od.is_closed', false)
+                ->where(function ($q) {
+                    $q->whereNull('od.status')
+                      ->orWhereNotIn('od.status', ['Void', 'Cancelled', 'void', 'cancelled']);
+                })
+                ->whereIn('odl.product_id', $productIdsForReserve)
+                ->when(filled($filters['warehouse_id'] ?? null), function ($q) use ($filters) {
+                    $whId = (int) $filters['warehouse_id'];
+                    $q->where(function ($sub) use ($whId) {
+                        $sub->where('odl.warehouse_id', $whId)
+                            ->orWhere(function ($sq) use ($whId) {
+                                $sq->whereNull('odl.warehouse_id')
+                                   ->where('od.warehouse_id', $whId);
+                            });
+                    });
+                })
+                ->selectRaw('odl.product_id, COALESCE(odl.warehouse_id, od.warehouse_id) as warehouse_id, SUM(odl.quantity) as reserved_qty')
+                ->groupBy('odl.product_id', DB::raw('COALESCE(odl.warehouse_id, od.warehouse_id)'))
+                ->get();
+
+            foreach ($reservedRows as $reservedRow) {
+                $rKey = sprintf('%d:%d', (int) $reservedRow->product_id, (int) ($reservedRow->warehouse_id ?? 1));
+                $reservedMap[$rKey] = (float) ($reservedRow->reserved_qty ?? 0);
+            }
+        }
+
         foreach ($products as $product) {
             $conversions = $product->relationLoaded('unitConversions')
                 ? $product->unitConversions
@@ -162,6 +195,8 @@ class InventoryInquiryQueryService
             foreach ($warehouses as $warehouse) {
                 $compositeKey = sprintf('%d:%d', $product->id, $warehouse->id);
                 $quantity = (float) ($stockMap[$compositeKey] ?? 0);
+                $reservedQty = (float) ($reservedMap[$compositeKey] ?? 0);
+                $saleableQty = max(0.0, $quantity - $reservedQty);
                 $docDate = $docDates->get($compositeKey)?->max_date;
                 $formattedDate = $docDate
                     ? Carbon::parse($docDate)->format('d/m/Y')
@@ -181,11 +216,10 @@ class InventoryInquiryQueryService
 
                 if ($unitMode === 'multi' || $unitMode === '') {
                     $multiUnitDisplay = $this->formatMultiUnitQuantity((float) $quantity, $product);
-                    $saleableStockDisplay = $multiUnitDisplay;
+                    $saleableStockDisplay = $this->formatMultiUnitQuantity((float) $saleableQty, $product);
                 } elseif ($unitMode === 'base' || mb_strtolower($unitMode) === mb_strtolower($baseUnitName)) {
-                    $baseFormatted = sprintf('%s %s', $this->formatNumber($quantity), $baseUnitName);
-                    $multiUnitDisplay = $baseFormatted;
-                    $saleableStockDisplay = $baseFormatted;
+                    $multiUnitDisplay = sprintf('%s %s', $this->formatNumber($quantity), $baseUnitName);
+                    $saleableStockDisplay = sprintf('%s %s', $this->formatNumber($saleableQty), $baseUnitName);
                 } else {
                     $matchingConv = $validConversions->first(fn ($c) =>
                         mb_strtolower((string) ($c->unit?->name ?? '')) === mb_strtolower($unitMode) ||
@@ -193,14 +227,12 @@ class InventoryInquiryQueryService
                     );
                     if ($matchingConv && (float) $matchingConv->quantity > 0) {
                         $ratio = (float) $matchingConv->quantity;
-                        $convertedQty = $quantity / $ratio;
                         $unitName = $matchingConv->unit?->name ?? $unitMode;
-                        $convFormatted = sprintf('%s %s', $this->formatNumber($convertedQty), $unitName);
-                        $multiUnitDisplay = $convFormatted;
-                        $saleableStockDisplay = $convFormatted;
+                        $multiUnitDisplay = sprintf('%s %s', $this->formatNumber($quantity / $ratio), $unitName);
+                        $saleableStockDisplay = sprintf('%s %s', $this->formatNumber($saleableQty / $ratio), $unitName);
                     } else {
                         $multiUnitDisplay = $this->formatMultiUnitQuantity((float) $quantity, $product);
-                        $saleableStockDisplay = $multiUnitDisplay;
+                        $saleableStockDisplay = $this->formatMultiUnitQuantity((float) $saleableQty, $product);
                     }
                 }
 
@@ -215,6 +247,8 @@ class InventoryInquiryQueryService
                     'unit_name' => $baseUnitName,
                     'multi_unit_quantity' => $multiUnitDisplay,
                     'saleable_stock' => $saleableStockDisplay,
+                    'raw_saleable_stock' => (float) $saleableQty,
+                    'reserved_quantity' => (float) $reservedQty,
                     'conversions' => $conversionsArray,
                     'base_unit' => [
                         'id' => $product->base_unit_id,

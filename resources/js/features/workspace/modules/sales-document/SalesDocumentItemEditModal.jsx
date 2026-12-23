@@ -50,8 +50,9 @@ const FIELD_INPUT_RIGHT_CLS = 'text-right text-xs sm:text-sm text-brand-dark';
 
 // ─── Tab: Rincian Barang ─────────────────────────────────────────────────────
 
-function ItemDetailEditTab({ form, onChange, errors = {} }) {
+function ItemDetailEditTab({ form, onChange, errors = {}, onOpenProduct }) {
     const { name, code, quantity, unit, price, discountPercent, discountValue, total } = form;
+    const canOpenProduct = Boolean(form.__productId && code && onOpenProduct);
 
     const totalLabel = total ?? computeTotal(quantity, price, discountValue);
 
@@ -106,8 +107,22 @@ function ItemDetailEditTab({ form, onChange, errors = {} }) {
         <div className="grid gap-y-2.5 sm:grid-cols-[160px_minmax(0,1fr)] sm:gap-x-4 sm:items-center">
             {/* Kode # */}
             <TransactionFieldLabel label="Kode Barang" />
-            <div className="flex items-center justify-between h-[34px]">
-                <span className="text-xs sm:text-sm font-medium text-document-code">{code ?? ''}</span>
+            <div className="flex items-center justify-between gap-3 h-[34px]">
+                {canOpenProduct ? (
+                    <button
+                        type="button"
+                        onClick={onOpenProduct}
+                        aria-label={`Buka data barang ${code}`}
+                        className="text-xs sm:text-sm font-medium text-document-code hover:underline cursor-pointer text-left"
+                    >
+                        {code}
+                    </button>
+                ) : (
+                    <span className="text-xs sm:text-sm font-medium text-document-code">{code ?? ''}</span>
+                )}
+                <span className="text-xs sm:text-sm text-text-darkest shrink-0">
+                    Bisa dijual : <span className="font-semibold text-green-600">{formatCurrencyValue(Number(form.canSell ?? 0))}</span>
+                </span>
             </div>
 
             {/* Nama Barang */}
@@ -202,8 +217,8 @@ function ItemDetailEditTab({ form, onChange, errors = {} }) {
                         heightClassName={FIELD_H}
                     />
                 </div>
-                 <span className="text-xs sm:text-sm text-text-darkest shrink-0">
-                    Stok : <span className={`font-medium ${parseFloat(form.stock ?? 0) !== 0 ? 'text-green-700 font-semibold' : 'text-document-code'}`}>{form.stock ?? 0}</span>
+                <span className="text-xs sm:text-sm text-text-darkest shrink-0">
+                    Stok : <span className="font-semibold text-green-600">{formatCurrencyValue(Number(form.stock ?? 0))}</span>
                 </span>
             </div>
         </div>
@@ -390,14 +405,18 @@ export default function SalesDocumentItemEditModal({
 
                 if (warehouseId) {
                     const matched = rows.find(r => Number(r.warehouse_id) === Number(warehouseId));
-                    const saleableStock = matched ? parseFloat(matched.saleable_stock || 0) : 0;
+                    const physicalStock = matched ? (Number(matched.raw_quantity ?? matched.quantity ?? 0) || 0) : 0;
+                    const saleableStock = matched ? (Number(matched.raw_saleable_stock ?? matched.raw_quantity ?? parseFloat(matched.saleable_stock || 0)) || 0) : 0;
                     setForm((prev) => ({
                         ...prev,
                         canSell: saleableStock,
-                        stock: saleableStock,
+                        stock: physicalStock,
                     }));
                 } else {
-                    const totalSaleable = rows.reduce((sum, r) => sum + parseFloat(r.saleable_stock || 0), 0);
+                    const totalSaleable = rows.reduce(
+                        (sum, r) => sum + (Number(r.raw_saleable_stock ?? r.raw_quantity ?? parseFloat(r.saleable_stock || 0)) || 0),
+                        0
+                    );
                     setForm((prev) => ({
                         ...prev,
                         canSell: totalSaleable,
@@ -447,7 +466,7 @@ export default function SalesDocumentItemEditModal({
         }
 
         if (Object.keys(newErrors).length > 0) {
-            onClose();
+            setErrors(newErrors);
             return;
         }
 
@@ -482,6 +501,24 @@ export default function SalesDocumentItemEditModal({
         onClose();
     }
 
+    function handleOpenProduct() {
+        const productId = form.__productId;
+        if (!productId) return;
+        const label = form.name || form.code || 'Data Barang';
+        window.dispatchEvent(
+            new CustomEvent('workspace:open-page', {
+                detail: {
+                    pageId: 'items-services',
+                    recordId: productId,
+                    label,
+                    tabLabel: label,
+                    openForm: true,
+                },
+            })
+        );
+        onClose();
+    }
+
     function handleDelete() {
         onDelete?.(item);
         onClose();
@@ -509,7 +546,12 @@ export default function SalesDocumentItemEditModal({
             {activeTabId === 'info' ? (
                 <ItemInfoEditTab form={form} onChange={handleChange} />
             ) : (
-                <ItemDetailEditTab form={form} onChange={handleChange} errors={errors} />
+                <ItemDetailEditTab
+                    form={form}
+                    onChange={handleChange}
+                    errors={errors}
+                    onOpenProduct={handleOpenProduct}
+                />
             )}
         </DocumentModalLayout>
     );
