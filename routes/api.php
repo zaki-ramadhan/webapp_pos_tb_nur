@@ -208,6 +208,7 @@ Route::prefix('v1')->group(function () use ($banksHandler): void {
         Route::post('/cashier-shifts/{id}/inspect', [\App\Http\Controllers\Api\V1\CashierShiftController::class, 'inspect']);
         Route::get('/resources', [BackendResourceController::class, 'resources']);
         Route::get('/live-updates', [BackendResourceController::class, 'liveUpdates']);
+        Route::get('/dashboard/summary', \App\Http\Controllers\Api\V1\DashboardSummaryController::class);
         Route::get('/{resource}', [BackendResourceController::class, 'index']);
         Route::post('/{resource}', [BackendResourceController::class, 'store']);
         Route::get('/{resource}/{record}', [BackendResourceController::class, 'show'])->whereNumber('record');

@@ -227,8 +227,11 @@ class BackendResourceIndexQuery
             $items = $paginator->items();
             $productIds = collect($items)->pluck('id')->all();
             if (count($productIds) > 0) {
+                $warehouseId = isset($filters['warehouse_id']) && is_numeric($filters['warehouse_id'])
+                    ? (int) $filters['warehouse_id']
+                    : null;
                 $totals = app(\App\Support\Backend\Queries\InventoryInquiryQueryService::class)
-                    ->buildStockTotalsByProduct($productIds);
+                    ->buildStockTotalsByProduct($productIds, $warehouseId);
 
                 foreach ($items as $product) {
                     $stockData = $totals[$product->id] ?? ['stock_on_hand' => 0.0, 'stock_available' => 0.0];
