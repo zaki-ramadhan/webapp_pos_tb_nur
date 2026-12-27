@@ -159,6 +159,7 @@ class OperationBackendResources
                 'responsibleUser',
                 'users',
                 'lines.product',
+                'lines.product.category',
                 'lines.product.baseUnit',
                 'lines.product.purchaseUnit',
                 'lines.product.salesUnit',
