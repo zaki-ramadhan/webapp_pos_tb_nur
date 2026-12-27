@@ -219,6 +219,7 @@ export const defaultPurchaseInvoiceConfig = {
     preInvoiceOptionLabel: 'Ya (Mendahului Terima Barang)',
     showAddressPinButton: true,
     showPurchaseOrderNumber: true,
+    showPaymentTerms: true,
     showTaxInfo: true,
     showShippingInfo: true,
     showExtraInfo: true,

@@ -430,6 +430,8 @@ class OperationBackendResources
             'outstanding_amount' => ['nullable', 'numeric'],
             'metadata' => ['sometimes', 'array'],
             'metadata.source' => ['nullable', 'string', 'max:50'],
+            'metadata.payment_term' => ['nullable', 'string', 'max:50'],
+            'metadata.payee' => ['nullable', 'string', 'max:120'],
             'metadata.bank_name' => ['nullable', 'string', 'max:80'],
             'metadata.change_amount' => ['nullable', 'numeric', 'min:0'],
             'metadata.address' => ['nullable', 'string'],

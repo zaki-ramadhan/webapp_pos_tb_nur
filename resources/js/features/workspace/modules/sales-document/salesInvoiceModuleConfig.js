@@ -253,6 +253,7 @@ export const defaultSalesInvoiceConfig = {
     },
     sectionTabs: salesInvoiceSectionTabs,
     additionalInfoTitle: 'Info lainnya',
+    showPaymentTerms: true,
     advancePaymentTitle: 'Uang Muka',
     advancePaymentSearchPlaceholder: 'Cari/Pilih...',
     advancePaymentSearchResource: 'sales-deposits',

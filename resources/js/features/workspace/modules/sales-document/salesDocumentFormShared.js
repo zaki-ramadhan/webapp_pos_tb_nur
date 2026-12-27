@@ -108,6 +108,8 @@ export function buildDocumentComparableSnapshot(values) {
         customer: values.customer,
         partnerId: values.__partnerId,
         entryDate: values.entryDate,
+        dueDate: values.dueDate ?? '',
+        paymentTerm: values.paymentTerm ?? '',
         documentNumber: values.documentNumber,
         autoNumber: values.autoNumber,
         numberingType: values.numberingType,

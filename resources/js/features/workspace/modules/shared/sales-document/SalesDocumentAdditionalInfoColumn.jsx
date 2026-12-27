@@ -8,6 +8,7 @@ import { TransactionFieldLabel, TransactionSectionHeading } from '@/features/wor
 import CheckboxField from '@/components/ui/CheckboxField';
 import TextareaField from '@/components/ui/TextareaField';
 import { AccountLookupField, AccountLookupTextInput } from '@/features/workspace/shared/AccountLookupControls';
+import PaymentTermFields from './PaymentTermFields';
 
 function getSalesReturnInfo(value, label) {
     const map = {
@@ -136,6 +137,9 @@ export default function SalesDocumentAdditionalInfoColumn({ config, values, setV
             <TransactionSectionHeading title={config.additionalInfoTitle} icon="document" />
 
             <div className="mt-4 flex flex-col gap-y-2 pl-3 sm:pl-5">
+                {config.showPaymentTerms ? (
+                    <PaymentTermFields values={values} setValues={setValues} />
+                ) : null}
 
                 {additionalInfoLeadingFields.map((field, index) =>
                     renderAdditionalField(field, `${field.valueKey ?? field.label}-leading-${index}`),
