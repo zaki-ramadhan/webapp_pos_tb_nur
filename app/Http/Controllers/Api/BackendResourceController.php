@@ -78,6 +78,13 @@ class BackendResourceController extends Controller
         }
 
         $payload = $this->payloadSanitizer->sanitize($request->validated());
+        if (
+            empty($payload['responsible_user_id'])
+            && $request->user() !== null
+            && array_key_exists('responsible_user_id', $blueprint->storeRules)
+        ) {
+            $payload['responsible_user_id'] = $request->user()->id;
+        }
         $this->validator->validateBranchAssignment($request->user(), $payload);
         $this->validator->validatePrivilegeEscalation($request->user(), $resource, $payload);
 

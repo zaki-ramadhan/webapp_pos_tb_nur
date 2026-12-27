@@ -171,6 +171,11 @@ export default function WarehouseFormView({
                     province: values.province ?? '',
                     country: values.country ?? '',
                     all_users: values.allUsers,
+                    user_ids: values.allUsers
+                        ? []
+                        : (values.users || [])
+                            .map((u) => (typeof u === 'object' && u !== null ? Number(u.id) : Number(u)))
+                            .filter((id) => Number.isInteger(id) && id > 0),
                     expected_updated_at: entry?.updated_at ?? null,
                 };
 

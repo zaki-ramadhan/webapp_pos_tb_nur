@@ -4,7 +4,9 @@ namespace App\Domain\Catalog\Models;
 
 use App\Domain\Organization\Models\Branch;
 use App\Domain\Support\Models\DomainModel;
+use App\Models\User;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 class Warehouse extends DomainModel
 {
@@ -37,5 +39,10 @@ class Warehouse extends DomainModel
     public function branch(): BelongsTo
     {
         return $this->belongsTo(Branch::class);
+    }
+
+    public function users(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class);
     }
 }

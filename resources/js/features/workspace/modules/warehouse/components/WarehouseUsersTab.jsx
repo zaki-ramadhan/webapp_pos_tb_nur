@@ -36,14 +36,37 @@ export default function WarehouseUsersTab({ config, values, onChange, isDetail }
                                 searchLabel="Cari pengguna"
                                 getOptionLabel={(option) => typeof option === 'string' ? option : (option?.name ?? option?.label ?? '')}
                                 onSelect={(option) => {
+                                    const current = values.users || [];
+                                    if (option && typeof option === 'object' && option.id != null) {
+                                        const exists = current.some((val) =>
+                                            typeof val === 'object' ? Number(val?.id) === Number(option.id) : val === (option.name ?? option.label)
+                                        );
+                                        if (!exists) {
+                                            onChange('users', [
+                                                ...current,
+                                                { id: Number(option.id), name: option.name ?? option.label ?? '' },
+                                            ]);
+                                        }
+                                        return;
+                                    }
                                     const name = typeof option === 'string' ? option : (option?.name ?? option?.label ?? '');
-                                    if (name && !(values.users || []).includes(name)) {
-                                        onChange('users', [...(values.users || []), name]);
+                                    if (name && !current.includes(name)) {
+                                        onChange('users', [...current, name]);
                                     }
                                 }}
                                 onRemove={(item) => {
+                                    const itemId = typeof item === 'object' && item?.id != null ? Number(item.id) : null;
                                     const name = typeof item === 'string' ? item : (item?.name ?? item?.label ?? '');
-                                    onChange('users', (values.users || []).filter((val) => val !== name));
+                                    onChange(
+                                        'users',
+                                        (values.users || []).filter((val) => {
+                                            if (itemId != null && typeof val === 'object' && val?.id != null) {
+                                                return Number(val.id) !== itemId;
+                                            }
+                                            const valName = typeof val === 'string' ? val : (val?.name ?? val?.label ?? '');
+                                            return valName !== name;
+                                        })
+                                    );
                                 }}
                                 className="w-full"
                             />

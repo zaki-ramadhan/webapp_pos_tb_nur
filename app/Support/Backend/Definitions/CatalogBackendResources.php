@@ -138,7 +138,7 @@ class CatalogBackendResources
                 label: 'Warehouses',
                 searchColumns: ['code', 'name', 'warehouse_type'],
                 modelClass: Warehouse::class,
-                with: ['branch'],
+                with: ['branch', 'users'],
                 storeRules: [
                     'branch_id'          => ['required', 'integer', 'exists:branches,id'],
                     'code'               => ['required', 'string', 'max:50', 'unique:warehouses,code'],
@@ -153,6 +153,8 @@ class CatalogBackendResources
                     'province'           => ['nullable', 'string', 'max:100'],
                     'country'            => ['nullable', 'string', 'max:100'],
                     'all_users'          => ['sometimes', 'boolean'],
+                    'user_ids'           => ['sometimes', 'array'],
+                    'user_ids.*'         => ['integer', 'exists:users,id'],
                 ],
                 updateRules: fn (Model $record) => [
                     'branch_id'          => ['required', 'integer', 'exists:branches,id'],
@@ -168,7 +170,14 @@ class CatalogBackendResources
                     'province'           => ['nullable', 'string', 'max:100'],
                     'country'            => ['nullable', 'string', 'max:100'],
                     'all_users'          => ['sometimes', 'boolean'],
+                    'user_ids'           => ['sometimes', 'array'],
+                    'user_ids.*'         => ['integer', 'exists:users,id'],
                 ],
+                syncUsing: function (Model $record, array $payload): void {
+                    if (array_key_exists('user_ids', $payload)) {
+                        BackendRelationSync::syncBelongsToMany($record, 'users', $payload['user_ids']);
+                    }
+                },
             ),
             'products' => new BackendResourceBlueprint(
                 key: 'products',
