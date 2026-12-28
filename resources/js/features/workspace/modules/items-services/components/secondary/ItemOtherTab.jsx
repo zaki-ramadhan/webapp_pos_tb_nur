@@ -1,3 +1,4 @@
+import CheckboxField from '@/components/ui/CheckboxField';
 import TextareaField from '@/components/ui/TextareaField';
 import {
     FormRow,
@@ -20,6 +21,18 @@ export default function ItemOtherTab({ config, values, onChange }) {
                             className="rounded-[4px] border-ui-border w-full"
                             textareaClassName="min-h-[70px] text-xs sm:text-sm text-brand-dark"
                             maxLength={500}
+                        />
+                    </FormRow>
+
+                    <FormRow label="Non Aktif">
+                        <CheckboxField
+                            checked={values.isActive === false || values.is_active === false}
+                            onChange={(event) => {
+                                const nextActive = !event.target.checked;
+                                onChange('isActive', nextActive);
+                                onChange('is_active', nextActive);
+                            }}
+                            label="Ya"
                         />
                     </FormRow>
                 </div>
