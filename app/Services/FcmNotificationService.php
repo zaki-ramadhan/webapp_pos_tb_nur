@@ -15,7 +15,9 @@ use Illuminate\Support\Facades\Log;
 class FcmNotificationService
 {
     public const OWNER_TOPIC = 'owner_alerts';
+    public const LITE_OWNER_TOPIC = 'lite_owner_alerts';
     public const APP_SOURCE_MOBILE_POS = 'mobile_pos';
+    public const APP_SOURCE_MOBILE_LITE = 'mobile_lite';
 
     private const PRIVILEGED_ROLE_CODES = [
         'super_admin',
@@ -53,6 +55,31 @@ class FcmNotificationService
     }
 
     /**
+     * Checks whether the incoming mutation originated from Mobile Lite (`mobile_lite`).
+     */
+    public static function isFromMobileLite(Request $request, ?object $record = null): bool
+    {
+        $header = strtolower(trim((string) $request->header('X-App-Source', '')));
+        if ($header !== '') {
+            return $header === self::APP_SOURCE_MOBILE_LITE;
+        }
+
+        $payloadSource = strtolower(trim((string) data_get($request->all(), 'metadata.source', '')));
+        if ($payloadSource !== '') {
+            return $payloadSource === self::APP_SOURCE_MOBILE_LITE;
+        }
+
+        if ($record !== null) {
+            $recordSource = strtolower(trim((string) data_get($record, 'metadata.source', '')));
+            if ($recordSource !== '') {
+                return $recordSource === self::APP_SOURCE_MOBILE_LITE;
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * Sends personalized notifications to each privileged owner/supervisor device token.
      * The actor receives "Anda" while other recipients see the actor's real name.
      *
@@ -64,12 +91,18 @@ class FcmNotificationService
         ?int $actorUserId,
         string $actorName,
         array $data = [],
+        string $targetApp = self::APP_SOURCE_MOBILE_POS,
     ): void {
         try {
             $config = self::resolveCredentials();
             if (! $config) {
                 return;
             }
+
+            $isLite = $targetApp === self::APP_SOURCE_MOBILE_LITE;
+            $tokenColumn = $isLite ? 'fcm_token_lite' : 'fcm_token';
+            $channelId = $isLite ? 'lite_notifications' : 'pos_urgent_notifications';
+            $defaultActor = $isLite ? 'Admin' : 'Kasir';
 
             $privilegedEmails = array_map(
                 static fn (string $e) => strtolower(trim($e)),
@@ -78,8 +111,8 @@ class FcmNotificationService
 
             $recipients = User::query()
                 ->where('is_active', true)
-                ->whereNotNull('fcm_token')
-                ->where('fcm_token', '!=', '')
+                ->whereNotNull($tokenColumn)
+                ->where($tokenColumn, '!=', '')
                 ->where(function ($query) use ($privilegedEmails): void {
                     $query->whereHas('roles', function ($roleQuery): void {
                         $roleQuery->whereIn('code', self::PRIVILEGED_ROLE_CODES);
@@ -88,21 +121,21 @@ class FcmNotificationService
                         $query->orWhereIn(\Illuminate\Support\Facades\DB::raw('LOWER(email)'), $privilegedEmails);
                     }
                 })
-                ->get(['id', 'fcm_token']);
+                ->get(['id', $tokenColumn]);
 
             if ($recipients->isEmpty()) {
                 return;
             }
 
-            $normalizedActor = trim($actorName) !== '' ? trim($actorName) : 'Kasir';
+            $normalizedActor = trim($actorName) !== '' ? trim($actorName) : $defaultActor;
             $baseData = array_map(static fn ($v) => (string) $v, array_merge($data, [
-                'source' => self::APP_SOURCE_MOBILE_POS,
+                'source' => $targetApp,
                 'actor_user_id' => (string) ($actorUserId ?? ''),
             ]));
 
             $sentTokens = [];
             foreach ($recipients as $recipient) {
-                $token = trim((string) $recipient->fcm_token);
+                $token = trim((string) $recipient->{$tokenColumn});
                 if ($token === '' || isset($sentTokens[$token])) {
                     continue;
                 }
@@ -122,14 +155,14 @@ class FcmNotificationService
                     'android' => [
                         'priority' => 'high',
                         'notification' => [
-                            'channel_id' => 'pos_urgent_notifications',
+                            'channel_id' => $channelId,
                             'sound' => 'default',
                         ],
                     ],
                 ]);
 
                 if ($res && ($res['status'] === 404 || str_contains($res['body'], 'UNREGISTERED'))) {
-                    User::query()->where('id', $recipient->id)->update(['fcm_token' => null]);
+                    User::query()->where('id', $recipient->id)->update([$tokenColumn => null]);
                 }
             }
         } catch (\Throwable $e) {

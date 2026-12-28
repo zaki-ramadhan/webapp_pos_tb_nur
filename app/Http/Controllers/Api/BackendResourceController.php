@@ -104,15 +104,29 @@ class BackendResourceController extends Controller
 
     private function dispatchOwnerAlert(Request $request, string $resource, Model $record): void
     {
-        if (!in_array($resource, ['sales-invoices', 'sales-returns', 'expense-entries'], true)) {
+        if (!in_array($resource, ['sales-invoices', 'sales-returns', 'purchase-returns', 'expense-entries', 'inventory-adjustments'], true)) {
             return;
         }
-        if (!\App\Services\FcmNotificationService::isFromMobilePos($request, $record)) {
+
+        $isPos = \App\Services\FcmNotificationService::isFromMobilePos($request, $record);
+        $isLite = \App\Services\FcmNotificationService::isFromMobileLite($request, $record);
+
+        // Route POS actions to mobile_pos; route webapp actions to mobile_lite.
+        if ($isPos) {
+            if (!in_array($resource, ['sales-invoices', 'sales-returns', 'expense-entries'], true)) {
+                return;
+            }
+            $targetApp = \App\Services\FcmNotificationService::APP_SOURCE_MOBILE_POS;
+            $defaultActor = 'Kasir';
+        } elseif (! $isLite) {
+            $targetApp = \App\Services\FcmNotificationService::APP_SOURCE_MOBILE_LITE;
+            $defaultActor = 'Admin';
+        } else {
             return;
         }
 
         $actorUserId = $request->user()?->id ? (int) $request->user()->id : null;
-        $actor = trim((string) ($request->user()?->name ?? 'Kasir'));
+        $actor = trim((string) ($request->user()?->name ?? $defaultActor));
         $amount = 'Rp'.number_format((float) ($record->total_amount ?? 0), 0, ',', '.');
         $docNo = (string) ($record->document_number ?? '-');
 
@@ -123,6 +137,7 @@ class BackendResourceController extends Controller
                 $actorUserId,
                 $actor,
                 ['type' => 'sales_invoice', 'document_number' => $docNo],
+                $targetApp,
             ),
             'sales-returns' => \App\Services\FcmNotificationService::sendToOwners(
                 'Retur Penjualan Baru',
@@ -130,6 +145,15 @@ class BackendResourceController extends Controller
                 $actorUserId,
                 $actor,
                 ['type' => 'sales_return', 'document_number' => $docNo],
+                $targetApp,
+            ),
+            'purchase-returns' => \App\Services\FcmNotificationService::sendToOwners(
+                'Retur Pembelian Baru',
+                static fn (string $subject): string => "{$subject} telah mencatat retur pembelian {$docNo} senilai {$amount}. Silakan periksa detailnya.",
+                $actorUserId,
+                $actor,
+                ['type' => 'purchase_return', 'document_number' => $docNo],
+                $targetApp,
             ),
             'expense-entries' => \App\Services\FcmNotificationService::sendToOwners(
                 'Pencatatan Biaya Baru',
@@ -137,6 +161,15 @@ class BackendResourceController extends Controller
                 $actorUserId,
                 $actor,
                 ['type' => 'expense_entry', 'document_number' => $docNo],
+                $targetApp,
+            ),
+            'inventory-adjustments' => \App\Services\FcmNotificationService::sendToOwners(
+                'Koreksi Stok Baru',
+                static fn (string $subject): string => "{$subject} telah mencatat koreksi stok {$docNo}. Silakan periksa detailnya.",
+                $actorUserId,
+                $actor,
+                ['type' => 'inventory_adjustment', 'document_number' => $docNo],
+                $targetApp,
             ),
         };
     }

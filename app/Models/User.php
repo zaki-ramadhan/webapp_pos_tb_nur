@@ -37,6 +37,7 @@ class User extends Authenticatable
         'avatar_asset',
         'phone',
         'fcm_token',
+        'fcm_token_lite',
         'password',
         'is_active',
         'last_login_at',
@@ -53,6 +54,7 @@ class User extends Authenticatable
         'remember_token',
         'google_id',
         'fcm_token',
+        'fcm_token_lite',
     ];
 
     /**

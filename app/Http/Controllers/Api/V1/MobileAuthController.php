@@ -170,14 +170,18 @@ class MobileAuthController extends Controller
 
         $token = trim($validated['fcm_token']);
         $user = $request->user();
+        $source = strtolower(trim((string) $request->header('X-App-Source', '')));
+        $column = $source === \App\Services\FcmNotificationService::APP_SOURCE_MOBILE_LITE
+            ? 'fcm_token_lite'
+            : 'fcm_token';
 
         // Detach this device token from any previous user to prevent cross-account alerts.
         User::query()
             ->where('id', '!=', $user->id)
-            ->where('fcm_token', $token)
-            ->update(['fcm_token' => null]);
+            ->where($column, $token)
+            ->update([$column => null]);
 
-        $user->update(['fcm_token' => $token]);
+        $user->update([$column => $token]);
 
         return response()->json([
             'success' => true,
@@ -225,7 +229,11 @@ class MobileAuthController extends Controller
     {
         $user = $request->user();
         if ($user) {
-            $user->update(['fcm_token' => null]);
+            $source = strtolower(trim((string) $request->header('X-App-Source', '')));
+            $column = $source === \App\Services\FcmNotificationService::APP_SOURCE_MOBILE_LITE
+                ? 'fcm_token_lite'
+                : 'fcm_token';
+            $user->update([$column => null]);
             if ($user->currentAccessToken()) {
                 $user->currentAccessToken()->delete();
             }
