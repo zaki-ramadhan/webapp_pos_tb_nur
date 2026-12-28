@@ -34,7 +34,7 @@ class MobileAuthController extends Controller
             ]);
         }
 
-        return $this->issueTokenResponse($user, $validated['device_name'] ?? null);
+        return $this->issueTokenResponse($user, $validated['device_name'] ?? null, $request);
     }
 
     public function google(Request $request): JsonResponse
@@ -72,10 +72,10 @@ class MobileAuthController extends Controller
             ], 403);
         }
 
-        return $this->issueTokenResponse($user, $validated['device_name'] ?? null);
+        return $this->issueTokenResponse($user, $validated['device_name'] ?? null, $request);
     }
 
-    private function issueTokenResponse(User $user, ?string $deviceNameInput): JsonResponse
+    private function issueTokenResponse(User $user, ?string $deviceNameInput, Request $request): JsonResponse
     {
         if ($user->is_active === false) {
             return response()->json([
@@ -115,7 +115,22 @@ class MobileAuthController extends Controller
 
         $user->update(['last_login_at' => now()]);
 
-        $deviceName = ! empty($deviceNameInput) ? $deviceNameInput : 'Mobile Device';
+        $source = strtolower(trim((string) $request->header('X-App-Source', '')));
+        $appPrefix = match ($source) {
+            \App\Services\FcmNotificationService::APP_SOURCE_MOBILE_LITE => 'mobile_lite:',
+            \App\Services\FcmNotificationService::APP_SOURCE_MOBILE_POS => 'mobile_pos:',
+            default => '',
+        };
+
+        // Limit non-privileged staff accounts to 1 active device per app (never cross-app).
+        if (! $isPrivileged && $appPrefix !== '') {
+            $user->tokens()->where('name', 'like', $appPrefix.'%')->delete();
+        }
+
+        $rawDeviceName = ! empty($deviceNameInput) ? trim($deviceNameInput) : 'Mobile Device';
+        $deviceName = $appPrefix !== '' && ! str_starts_with($rawDeviceName, $appPrefix)
+            ? $appPrefix.$rawDeviceName
+            : $rawDeviceName;
         $token = $user->createToken($deviceName)->plainTextToken;
 
         $user->loadMissing(['roles', 'accessGroups', 'branches']);
