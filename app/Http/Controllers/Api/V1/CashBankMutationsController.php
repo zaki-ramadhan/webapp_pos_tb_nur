@@ -35,9 +35,12 @@ class CashBankMutationsController extends Controller
         $query = OperationDocument::query()
             ->whereIn('document_type', [
                 'sales_receipt',
+                'sales_deposit',
                 'purchase_payment',
+                'purchase_deposit',
                 'bank_transfer',
                 'expense_entry',
+                'payroll_entry',
                 'cash_receipt',
                 'cash_payment',
             ])
@@ -53,6 +56,9 @@ class CashBankMutationsController extends Controller
                 'supplier:id,name',
                 'branch:id,name',
                 'responsibleUser:id,name',
+                'primaryAccount:id,name',
+                'secondaryAccount:id,name',
+                'lines.account:id,name',
             ]);
 
         if ($allowedBranchIds !== null) {
