@@ -35,7 +35,6 @@ export function OpeningBalanceModal({
             setSalesperson([]);
             setAmount('');
             setNotes('');
-            setErrorModal({ open: false, title: '', message: '' });
         }
     }, [isOpen, existingCount, isCustomer]);
 

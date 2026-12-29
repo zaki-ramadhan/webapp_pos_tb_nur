@@ -59,4 +59,12 @@ class Supplier extends DomainModel
     {
         return $this->belongsToMany(Branch::class, 'branch_supplier');
     }
+
+    public function openingBalances(): HasMany
+    {
+        return $this->hasMany(PartnerOpeningBalance::class, 'partner_id')
+            ->where('partner_type', 'supplier')
+            ->orderByDesc('entry_date')
+            ->orderByDesc('id');
+    }
 }

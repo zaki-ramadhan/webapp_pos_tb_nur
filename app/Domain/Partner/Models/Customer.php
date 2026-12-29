@@ -7,6 +7,7 @@ use App\Domain\Organization\Models\Branch;
 use App\Domain\Support\Models\DomainModel;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Customer extends DomainModel
 {
@@ -62,5 +63,13 @@ class Customer extends DomainModel
     public function branches(): BelongsToMany
     {
         return $this->belongsToMany(Branch::class, 'customer_branch');
+    }
+
+    public function openingBalances(): HasMany
+    {
+        return $this->hasMany(PartnerOpeningBalance::class, 'partner_id')
+            ->where('partner_type', 'customer')
+            ->orderByDesc('entry_date')
+            ->orderByDesc('id');
     }
 }

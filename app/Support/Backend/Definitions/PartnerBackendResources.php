@@ -8,11 +8,23 @@ use App\Domain\Partner\Models\SalesCategory;
 use App\Domain\Partner\Models\Supplier;
 use App\Support\Backend\BackendRelationSync;
 use App\Support\Backend\BackendResourceBlueprint;
+use App\Support\Backend\Services\PartnerOpeningBalanceService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Validation\Rule;
 
 class PartnerBackendResources
 {
+    private static function openingBalanceRules(): array
+    {
+        return [
+            'opening_balance_rows' => ['sometimes', 'array'],
+            'opening_balance_rows.*.entry_date' => ['required', 'date'],
+            'opening_balance_rows.*.amount' => ['required', 'numeric', 'min:0.01'],
+            'opening_balance_rows.*.currency' => ['nullable', 'string', 'max:32'],
+            'opening_balance_rows.*.reference_number' => ['nullable', 'string', 'max:60'],
+            'opening_balance_rows.*.notes' => ['nullable', 'string'],
+        ];
+    }
     /**
      * @return array<string, BackendResourceBlueprint>
      */
@@ -46,7 +58,7 @@ class PartnerBackendResources
                 label: 'Customers',
                 searchColumns: ['code', 'name', 'mobile_phone', 'email'],
                 modelClass: Customer::class,
-                with: ['branches'],
+                with: ['branches', 'openingBalances'],
                 storeRules: [
                     'code' => ['nullable', 'string', 'max:50', 'unique:customers,code'],
                     'name' => ['required', 'string', 'max:160'],
@@ -59,6 +71,7 @@ class PartnerBackendResources
                     'is_active' => ['sometimes', 'boolean'],
                     'branch_ids' => ['sometimes', 'array'],
                     'branch_ids.*' => ['integer', 'exists:branches,id'],
+                    ...self::openingBalanceRules(),
                 ],
                 updateRules: fn (Model $record) => [
                     'code' => ['required', 'string', 'max:50', Rule::unique('customers', 'code')->ignore($record)],
@@ -72,11 +85,13 @@ class PartnerBackendResources
                     'is_active' => ['sometimes', 'boolean'],
                     'branch_ids' => ['sometimes', 'array'],
                     'branch_ids.*' => ['integer', 'exists:branches,id'],
+                    ...self::openingBalanceRules(),
                 ],
                 syncUsing: function (Model $record, array $payload): void {
                     if (array_key_exists('branch_ids', $payload)) {
                         BackendRelationSync::syncBelongsToMany($record, 'branches', $payload['branch_ids']);
                     }
+                    PartnerOpeningBalanceService::sync($record, 'customer', $payload);
                 },
             ),
             'suppliers' => new BackendResourceBlueprint(
@@ -84,7 +99,7 @@ class PartnerBackendResources
                 label: 'Suppliers',
                 searchColumns: ['code', 'name', 'mobile_phone', 'email'],
                 modelClass: Supplier::class,
-                with: ['branches'],
+                with: ['branches', 'openingBalances'],
                 storeRules: [
                     'code' => ['nullable', 'string', 'max:50', 'unique:suppliers,code'],
                     'name' => ['required', 'string', 'max:160'],
@@ -96,6 +111,7 @@ class PartnerBackendResources
                     'is_active' => ['sometimes', 'boolean'],
                     'branch_ids' => ['sometimes', 'array'],
                     'branch_ids.*' => ['integer', 'exists:branches,id'],
+                    ...self::openingBalanceRules(),
                 ],
                 updateRules: fn (Model $record) => [
                     'code' => ['required', 'string', 'max:50', Rule::unique('suppliers', 'code')->ignore($record)],
@@ -108,11 +124,13 @@ class PartnerBackendResources
                     'is_active' => ['sometimes', 'boolean'],
                     'branch_ids' => ['sometimes', 'array'],
                     'branch_ids.*' => ['integer', 'exists:branches,id'],
+                    ...self::openingBalanceRules(),
                 ],
                 syncUsing: function (Model $record, array $payload): void {
                     if (array_key_exists('branch_ids', $payload)) {
                         BackendRelationSync::syncBelongsToMany($record, 'branches', $payload['branch_ids']);
                     }
+                    PartnerOpeningBalanceService::sync($record, 'supplier', $payload);
                 },
             ),
         ];

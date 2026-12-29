@@ -136,6 +136,13 @@ export function toPartnerPayload(values) {
         credit_limit: values.creditLimit ? (parseFloat(String(values.creditLimit).replace(/[^0-9.]/g, '')) || 0) : 0,
         is_active: values.isActive !== false,
         branch_ids: values.branchIds ?? [],
+        opening_balance_rows: (values.openingBalanceRows ?? []).map((row) => ({
+            entry_date: row.entry_date || row.date || new Date().toISOString().slice(0, 10),
+            amount: Number(row.amount ?? 0),
+            currency: row.currency || 'IDR',
+            reference_number: row.reference_number || row.number || null,
+            notes: row.notes || null,
+        })).filter((row) => Number.isFinite(row.amount) && row.amount > 0),
         extended_details: {
             contacts: (values.contacts ?? []).map(c => ({
                 ...c,
