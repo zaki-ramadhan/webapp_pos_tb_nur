@@ -497,8 +497,9 @@ class BackendResourceController extends Controller
                 'rates' => $rates,
             ]);
         } catch (\Throwable $e) {
+            report($e);
             return response()->json([
-                'message' => 'Terjadi kesalahan sistem saat sinkronisasi: ' . $e->getMessage(),
+                'message' => 'Terjadi kesalahan sistem saat sinkronisasi. Silakan coba lagi nanti.',
             ], 500);
         }
     }
